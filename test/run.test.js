@@ -214,12 +214,57 @@ test('staged notebook deletion-only edits still check the whole index copy', (t)
     [['trimmed.ipynb', 1, 1]]);
 });
 
+const cellPlaces = (result) => result.findings.map(({ file, cell, line, rule }) => [file, cell, line, rule]);
+
+test('branch mode checks only the notebook code cells whose source changed', (t) => {
+  const dir = makeRepo(t);
+  const code = (source, run = 1) => ({ cell_type: 'code', execution_count: run, source, outputs: [{ text: `run ${run}` }] });
+  const text = (source) => ({ cell_type: 'markdown', source });
+  const notebook = (...cells) => JSON.stringify({ cells }, null, 1);
+  const branch = (extra) => runCheck({ cwd: dir, mode: 'branch', ref: 'main', notebooks: true, ...extra });
+  commitFile(dir, 'old.ipynb', notebook(text('Intro'), code('print("here")'), code('x = 1')));
+  git(dir, 'checkout', '-q', '-b', 'feature');
+
+  // Outputs, execution counts and Markdown change, and a cell moves.
+  commitFile(dir, 'old.ipynb', notebook(code('x = 1', 7), text('New intro'), code('print("here")', 8)));
+  const untouched = branch();
+  assert.deepEqual([untouched.findings, untouched.files, untouched.addedLines], [[], 0, 0]);
+
+  commitFile(dir, 'old.ipynb', notebook(code('x = 1'), text('Intro'), code('print("here")'), code('x = 2\nprint("here")')));
+  commitFile(dir, 'new.ipynb', notebook(code('print("here")')));
+  const changed = branch();
+  assert.deepEqual(cellPlaces(changed), [['new.ipynb', 1, 1, 'debug-leftover'], ['old.ipynb', 4, 2, 'debug-leftover']]);
+  assert.equal(changed.addedLines, 3);
+
+  // Like other files, a branch run reads the notebook on disk, and new files git does not track.
+  writeFileSync(join(dir, 'new.ipynb'), notebook(code('x = 3')));
+  writeFileSync(join(dir, 'untracked.ipynb'), notebook(code('print("here")')));
+  assert.deepEqual(cellPlaces(branch({ untracked: true })), [
+    ['old.ipynb', 4, 2, 'debug-leftover'], ['untracked.ipynb', 1, 1, 'debug-leftover'],
+  ]);
+});
+
+test('branch mode compares a renamed notebook with its old path and respects markers in unchanged cells', (t) => {
+  const dir = makeRepo(t);
+  const notebook = (...sources) => JSON.stringify({ cells: sources.map((source) => ({ cell_type: 'code', source })) }, null, 1);
+  const kept = Array.from({ length: 20 }, (_, i) => `value_${i} = ${i}`);
+  commitFile(dir, 'a.ipynb', notebook(...kept, 'print("here")'));
+  commitFile(dir, 'ignored.ipynb', notebook('# slop-check-ignore-file'));
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  git(dir, 'mv', 'a.ipynb', 'b.ipynb');
+  commitFile(dir, 'b.ipynb', notebook(...kept, 'print("here")', 'y = 1\nprint("here")'));
+  commitFile(dir, 'ignored.ipynb', notebook('# slop-check-ignore-file', 'print("here")'));
+  const result = runCheck({ cwd: dir, mode: 'branch', ref: 'main', notebooks: true });
+  assert.deepEqual(cellPlaces(result), [['b.ipynb', 22, 2, 'debug-leftover']]);
+  assert.equal(result.ignoredFiles, 1);
+});
+
 test('oversized notebooks stay outside the source file limit', (t) => {
   const dir = makeRepo(t);
   commitFile(dir, 'large.ipynb', JSON.stringify({
     cells: [{ cell_type: 'code', source: 'print("here")', outputs: ['x'.repeat(1024 * 1024)] }],
   }));
-  for (const mode of ['all', 'staged']) {
+  for (const mode of ['all', 'staged', 'branch']) {
     if (mode === 'staged') {
       appendFileSync(join(dir, 'large.ipynb'), '\n');
       git(dir, 'add', 'large.ipynb');

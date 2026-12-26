@@ -5,6 +5,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Added
+
+- Branch mode checks Jupyter notebooks (`.ipynb`): the code cells whose source changed since the
+  base. A change to outputs, metadata or Markdown cells gives no finding
+  ([#308](https://github.com/tisankanj/slop-check/issues/308)).
+
 ## [1.8.0] - 2026-12-26
 
 ### Added

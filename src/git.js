@@ -318,6 +318,20 @@ export function readSourceLines(cwd, path, revision = null) {
   return text.split('\n').map((line, index) => ({ number: index + 1, text: line.replace(/\r$/, '') }));
 }
 
+// The files a branch added or changed, each with the path it had at the base (null for a new file).
+export function getBranchPaths(cwd, base, committedOnly) {
+  const revisions = committedOnly ? [base || 'HEAD', 'HEAD'] : [base || 'HEAD'];
+  const fields = git(['diff', ...revisions, '--name-status', '--find-renames', '--diff-filter=AMR', '-z'], cwd).split('\0');
+  const files = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const status = fields[i][0];
+    const basePath = status === 'A' ? null : fields[i + 1];
+    if (status === 'R') i += 1;
+    files.push({ path: fields[i + 1], basePath });
+  }
+  return files;
+}
+
 // A whole-file check also needs staged paths whose diff only removed lines.
 export function getStagedPaths(cwd) {
   return git(['diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z'], cwd).split('\0').filter(Boolean);

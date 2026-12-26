@@ -8,9 +8,9 @@ import { tracksMultilineStrings } from './comments.js';
 import { enabledRules, globMatches, isIgnored, loadConfig } from './config.js';
 import { parseDiff } from './diff.js';
 import { hasGeneratedHeader, hasGoGeneratedHeader } from './generated.js';
-import { defaultBaseRef, findBase, findBaseFromSha, findRepoRoot, getAllFiles, getCommentPrefix, getCommitFiles, getCommits, getDiffText, getStagedPaths, getUntrackedFiles, isOverSizeLimit, linguistIgnoredPaths, readCommitMessage, readSourceLines, requireCommits, SlopCheckError } from './git.js';
+import { defaultBaseRef, findBase, findBaseFromSha, findRepoRoot, getAllFiles, getBranchPaths, getCommentPrefix, getCommitFiles, getCommits, getDiffText, getStagedPaths, getUntrackedFiles, isOverSizeLimit, linguistIgnoredPaths, readCommitMessage, readSourceLines, requireCommits, SlopCheckError } from './git.js';
 import { getExtension, getLanguage, getRuleExtension } from './languages.js';
-import { readNotebook } from './notebooks.js';
+import { changedCells, readNotebook } from './notebooks.js';
 import { scoreFindings } from './score.js';
 
 // Enough for a licence block and a `//go:build` line ahead of the marker.
@@ -125,8 +125,8 @@ export function runCheck(options) {
     }
   }
   const inPaths = makePathFilter(scopeRoot, options.cwd, options.paths);
-  const wholeNotebooks = options.notebooks && (options.mode === 'all' || options.mode === 'staged');
-  const isNotebook = (path) => wholeNotebooks && getExtension(path) === 'ipynb';
+  const readsNotebooks = options.notebooks && ['all', 'staged', 'branch'].includes(options.mode);
+  const isNotebook = (path) => readsNotebooks && getExtension(path) === 'ipynb';
   const isChecked = (path) => inPaths(path) && !isIgnored(path, config)
     && (getLanguage(path) !== null || isNotebook(path));
 
@@ -148,7 +148,7 @@ export function runCheck(options) {
   } else if (options.mode === 'staged') {
     files = parseDiff(getDiffText(root, { mode: 'staged' }))
       .filter((file) => !isNotebook(file.path) && isChecked(file.path));
-    if (wholeNotebooks) {
+    if (readsNotebooks) {
       for (const path of getStagedPaths(root)) {
         if (!isNotebook(path) || !isChecked(path)) continue;
         const lines = readSourceLines(root, path, ':0');
@@ -174,7 +174,21 @@ export function runCheck(options) {
       }
     }
     const diffText = getDiffText(root, { mode: 'branch', base: base ? base.sha : null, committedOnly: options.committedOnly });
-    files = parseDiff(diffText).filter((file) => isChecked(file.path));
+    files = parseDiff(diffText).filter((file) => !isNotebook(file.path) && isChecked(file.path));
+    if (readsNotebooks) {
+      const baseSha = base ? base.sha : null;
+      for (const { path, basePath } of getBranchPaths(root, baseSha, options.committedOnly)) {
+        if (!isNotebook(path) || !isChecked(path)) continue;
+        const lines = readSourceLines(root, path, options.committedOnly ? 'HEAD' : null);
+        if (lines) {
+          const baseLines = basePath && readSourceLines(root, basePath, baseSha || 'HEAD');
+          const baseCells = baseLines ? readNotebook(basePath, baseLines).files : null;
+          files.push({ path, lines, baseCells: baseCells || [] });
+        } else if (isOverSizeLimit(root, path)) {
+          scanStats.skippedLarge += 1;
+        }
+      }
+    }
     // A branch run reads the diff, so a file that was never added was not checked at all.
     // Only the CLI asks for this: in the Action an untracked file was made by an earlier
     // workflow step, not written in the pull request.
@@ -234,16 +248,18 @@ export function runCheck(options) {
         continue;
       }
       const fileEnabled = hasOverrides ? enabledRules(config, file.path) : enabled;
-      const lines = notebook.files.flatMap((cell) => cell.lines);
+      const allLines = notebook.files.flatMap((cell) => cell.lines);
       // A file marker in one cell counts for the whole notebook, as it does for a source file.
-      const ignored = ignoredRulesForFile(lines);
+      const ignored = ignoredRulesForFile(allLines);
       if (ignored === 'all') {
         ignoredFiles += 1;
         continue;
       }
+      const cells = file.baseCells ? changedCells(notebook.files, file.baseCells) : notebook.files;
+      if (file.baseCells && cells.length === 0) continue;
       const cellEnabled = ignored ? new Set([...fileEnabled].filter((id) => !ignored.has(id))) : fileEnabled;
-      checkedFiles.push({ path: file.path, lines });
-      for (const cell of notebook.files) {
+      checkedFiles.push({ path: file.path, lines: cells.flatMap((cell) => cell.lines) });
+      for (const cell of cells) {
         for (const finding of checkFile(cell, cellEnabled, baseline, file.path)) {
           findings.push({ ...finding, file: file.path, cell: cell.cell });
         }
