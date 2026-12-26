@@ -5,6 +5,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Added
+
+- `--exit-zero` reports failed score and severity limits without exiting 1. Errors still exit 2.
+
 ## [1.8.0] - 2026-12-26
 
 ### Added
