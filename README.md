@@ -75,6 +75,7 @@ then run `slop-check`.
 npx @tisankan/slop-check --all       # every tracked file
 npx @tisankan/slop-check --staged    # staged changes, for a git hook
 npx @tisankan/slop-check develop     # compare with another base
+npx @tisankan/slop-check main..feat  # check a commit range without checking out feat
 ```
 
 ## What's your repo's slop score?

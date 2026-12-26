@@ -1175,3 +1175,23 @@ test('baseline errors are actionable and never replace unrelated files', (t) => 
   }
   assert.equal(readFileSync(join(dir, 'clean.js'), 'utf8'), 'const a = 1;\n');
 });
+
+test('CLI supports A..B and A...B ranges and exits 2 on bad or incompatible range flags (#275)', (t) => {
+  const dir = makeRepo(t);
+  spawnSync('git', ['checkout', '-q', '-b', 'feat'], { cwd: dir });
+  commitFile(dir, 'feat.js', 'try {\n  work();\n} catch (e) {}\n');
+  spawnSync('git', ['checkout', '-q', 'main'], { cwd: dir });
+
+  for (const range of ['main..feat', 'main...feat']) {
+    const res = run(dir, [range, '--max-score', '0']);
+    assert.equal(res.code, 1, range);
+    assert.match(res.stdout, /empty-catch/);
+  }
+
+  for (const args of [['main..'], ['..feat'], ['main....feat'], ['main..missing'], ['--staged', 'main..feat'], ['--all', 'main..feat']]) {
+    const bad = run(dir, args);
+    assert.equal(bad.code, 2, args.join(' '));
+  }
+  const withStdin = run(dir, ['--stdin', 'main..feat'], {}, 'diff --git a/a.js b/a.js\n');
+  assert.equal(withStdin.code, 2);
+});

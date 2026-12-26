@@ -5,6 +5,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Added
+
+- Branch mode now accepts a commit range such as `A..B` or `A...B`, checking added lines and
+  commit messages from the merge base of `A` and `B` up to `B` without reading the working tree
+  or untracked files.
+
 ## [1.8.0] - 2026-12-26
 
 ### Added

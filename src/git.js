@@ -56,14 +56,28 @@ export function linguistIgnoredPaths(root, paths, revision) {
     fields = git(['check-attr', ...from, '-z', '--stdin', 'linguist-generated', 'linguist-vendored'],
       root, paths.join('\0') + '\0').split('\0');
   } catch (error) {
-    // Older Git cannot read attributes from HEAD. Check the files rather than trust a different snapshot.
-    if (revision === 'HEAD' && error.cause?.status === 129) return skipped;
+    // Older Git cannot read attributes from a commit revision. Check the files rather than trust a different snapshot.
+    if (revision && revision !== ':0' && error.cause?.status === 129) return skipped;
     throw error;
   }
   for (let i = 0; i + 2 < fields.length; i += 3) {
     if (fields[i + 2] === 'set' || fields[i + 2] === 'true') skipped.add(fields[i]);
   }
   return skipped;
+}
+
+export function parseRange(ref) {
+  if (!ref || !ref.includes('..')) {
+    return null;
+  }
+  const separator = ref.includes('...') ? '...' : '..';
+  const index = ref.indexOf(separator);
+  const base = ref.slice(0, index);
+  const head = ref.slice(index + separator.length);
+  if (!base || !head || base.includes('..') || head.includes('..') || head.startsWith('.')) {
+    throw new SlopCheckError(`invalid range "${ref}". Use <base>..<head> or <base>...<head>.`);
+  }
+  return { base, head, raw: ref };
 }
 
 export function findRepoRoot(cwd) {
@@ -99,15 +113,15 @@ export function isShallowRepository(cwd) {
 }
 
 // merge-base fails in a shallow clone when history stops before the fork point.
-function mergeBase(cwd, ref) {
+function mergeBase(cwd, ref, head = 'HEAD') {
   try {
-    return git(['merge-base', 'HEAD', ref], cwd).trim();
+    return git(['merge-base', head, ref], cwd).trim();
   } catch (error) {
     if (isShallowRepository(cwd)) {
       throw new SlopCheckError(SHALLOW_HINT);
     }
     if (error.cause?.status === 1 && !String(error.cause.stderr ?? '').trim()) {
-      throw new SlopCheckError(`HEAD and "${ref}" share no history. Choose another base or use --all.`);
+      throw new SlopCheckError(`${head} and "${ref}" share no history. Choose another base or use --all.`);
     }
     throw error;
   }
@@ -130,8 +144,8 @@ export function defaultBaseRef(cwd) {
   return null;
 }
 
-// Returns { sha, name } for the merge base, or null when HEAD is the base itself.
-export function findBase(cwd, ref) {
+// Returns { sha, name } for the merge base, or null when `head` is the base itself.
+export function findBase(cwd, ref, head = 'HEAD') {
   const name = ref || defaultBaseRef(cwd);
   if (!name) {
     return null;
@@ -139,9 +153,12 @@ export function findBase(cwd, ref) {
   if (!refExists(cwd, name)) {
     throw new SlopCheckError(`unknown base "${name}"`);
   }
-  const sha = mergeBase(cwd, name);
-  const head = git(['rev-parse', 'HEAD'], cwd).trim();
-  if (sha === head) {
+  if (head !== 'HEAD' && !refExists(cwd, head)) {
+    throw new SlopCheckError(`unknown target "${head}"`);
+  }
+  const sha = mergeBase(cwd, name, head);
+  const target = git(['rev-parse', head], cwd).trim();
+  if (sha === target) {
     return null;
   }
   return { sha, name };
@@ -161,16 +178,20 @@ export function getDiffText(cwd, options) {
   if (options.mode === 'staged') {
     return git(['diff', '--cached', ...DIFF_OPTIONS], cwd);
   }
+  if (options.head && !options.base) {
+    return '';
+  }
+  const target = options.head || 'HEAD';
   // With one revision git compares it with the files on disk, with two it compares commits.
-  const revisions = options.committedOnly ? [options.base || 'HEAD', 'HEAD'] : [options.base || 'HEAD'];
+  const revisions = options.committedOnly || options.head ? [options.base || target, target] : [options.base || 'HEAD'];
   return git(['diff', ...revisions, ...DIFF_OPTIONS], cwd);
 }
 
-export function getCommits(cwd, base) {
+export function getCommits(cwd, base, head = 'HEAD') {
   if (!base) {
     return [];
   }
-  const output = git(['log', '--no-merges', '--format=%H%x00%B%x1e', `${base}..HEAD`], cwd);
+  const output = git(['log', '--no-merges', '--format=%H%x00%B%x1e', `${base}..${head}`], cwd);
   const commits = [];
   for (const entry of output.split('\x1e')) {
     const [sha, message] = entry.trim().split('\x00');
@@ -260,11 +281,11 @@ export function readCommitMessage(filePath, label = filePath, commentPrefix = '#
   return stripCommitComments(raw, commentPrefix);
 }
 
-// The paths every commit in `base..HEAD` changed, for a `--path` filter to skip a commit that
+// The paths every commit in `base..head` changed, for a `--path` filter to skip a commit that
 // touches nothing it selects. One git call for the branch, NUL-delimited so a quoted name stays
 // whole, and without rename detection so the old side of a rename counts too.
-export function getCommitFiles(cwd, base) {
-  const output = git(['log', '--no-merges', '--no-renames', '--name-only', '-z', '--format=%x1e%H', `${base}..HEAD`], cwd);
+export function getCommitFiles(cwd, base, head = 'HEAD') {
+  const output = git(['log', '--no-merges', '--no-renames', '--name-only', '-z', '--format=%x1e%H', `${base}..${head}`], cwd);
   const filesBySha = new Map();
   for (const entry of output.split('\x1e')) {
     const end = entry.indexOf('\0');

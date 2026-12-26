@@ -29,6 +29,9 @@ function describeScope(result) {
   if (result.baseMissing) {
     return 'uncommitted changes (no base branch found)';
   }
+  if (result.range) {
+    return `changes in ${result.range}`;
+  }
   return result.base ? `changes since ${result.base}` : 'uncommitted changes';
 }
 

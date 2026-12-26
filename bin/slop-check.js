@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { enabledRules, loadConfig } from '../src/config.js';
-import { findRepoRoot, SlopCheckError } from '../src/git.js';
+import { findRepoRoot, parseRange, SlopCheckError } from '../src/git.js';
 import { formatGitlab, formatJson, formatMarkdown, formatSarif, formatText } from '../src/report.js';
 import { RULES } from '../src/rules.js';
 import { runCheck } from '../src/run.js';
@@ -14,6 +14,7 @@ Checks the lines your branch added for leftovers of unreviewed AI output.
 
   slop-check               check the current branch against main
   slop-check <base>        check the current branch against <base>
+  slop-check <A>..<B>      check commits from merge base of <A> and <B> up to <B>
 
 Options:
   --staged                 check staged changes only
@@ -272,6 +273,8 @@ function main() {
     throw new SlopCheckError('a base only works without --staged or --all');
   } else if (positionals.length > 1) {
     throw new SlopCheckError('give at most one base. Run slop-check --help.');
+  } else if (positionals.length === 1) {
+    parseRange(positionals[0]);
   }
   if (flags.format !== undefined && flags.format !== 'gitlab' && flags.format !== 'sarif' && flags.format !== 'markdown') {
     throw new SlopCheckError(`unknown --format "${flags.format}". Use --format gitlab, --format sarif or --format markdown.`);

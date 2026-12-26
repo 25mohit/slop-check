@@ -8,7 +8,7 @@ import { tracksMultilineStrings } from './comments.js';
 import { enabledRules, globMatches, isIgnored, loadConfig } from './config.js';
 import { parseDiff } from './diff.js';
 import { hasGeneratedHeader, hasGoGeneratedHeader } from './generated.js';
-import { defaultBaseRef, findBase, findBaseFromSha, findRepoRoot, getAllFiles, getCommentPrefix, getCommitFiles, getCommits, getDiffText, getStagedPaths, getUntrackedFiles, isOverSizeLimit, linguistIgnoredPaths, readCommitMessage, readSourceLines, requireCommits, SlopCheckError } from './git.js';
+import { defaultBaseRef, findBase, findBaseFromSha, findRepoRoot, getAllFiles, getCommentPrefix, getCommitFiles, getCommits, getDiffText, getStagedPaths, getUntrackedFiles, isOverSizeLimit, linguistIgnoredPaths, parseRange, readCommitMessage, readSourceLines, requireCommits, SlopCheckError } from './git.js';
 import { getExtension, getLanguage, getRuleExtension } from './languages.js';
 import { readNotebook } from './notebooks.js';
 import { scoreFindings } from './score.js';
@@ -134,6 +134,7 @@ export function runCheck(options) {
   let baseMissing = false;
   let files;
   let commits = [];
+  const range = options.mode === 'branch' ? parseRange(options.ref) : null;
   const scanStats = { skippedLarge: 0 };
 
   if (isStdin) {
@@ -163,6 +164,8 @@ export function runCheck(options) {
     requireCommits(root);
     if (options.baseSha) {
       base = findBaseFromSha(root, options.baseSha);
+    } else if (range) {
+      base = findBase(root, range.base, range.head);
     } else if (options.ref) {
       base = findBase(root, options.ref);
     } else {
@@ -173,24 +176,31 @@ export function runCheck(options) {
         base = findBase(root, detected);
       }
     }
-    const diffText = getDiffText(root, { mode: 'branch', base: base ? base.sha : null, committedOnly: options.committedOnly });
+    const diffText = getDiffText(root, {
+      mode: 'branch',
+      base: base ? base.sha : null,
+      head: range ? range.head : undefined,
+      committedOnly: options.committedOnly,
+    });
     files = parseDiff(diffText).filter((file) => isChecked(file.path));
     // A branch run reads the diff, so a file that was never added was not checked at all.
     // Only the CLI asks for this: in the Action an untracked file was made by an earlier
-    // workflow step, not written in the pull request.
-    if (options.untracked) {
+    // workflow step, not written in the pull request. A range compares committed history only.
+    if (options.untracked && !range) {
       const seen = new Set(files.map((file) => file.path));
       files = [...files, ...getUntrackedFiles(root, isChecked, scanStats).filter((file) => !seen.has(file.path))];
     }
-    commits = base ? getCommits(root, base.sha) : [];
+    commits = base ? getCommits(root, base.sha, range ? range.head : 'HEAD') : [];
   }
 
-  // A staged check scores the index and the Action scores commits, so those copies are read and not
-  // the files on disk. That is one git call per file, and both the header check and the rules need
-  // the text, so it is kept.
+  // A staged check scores the index and the Action or a range scores commits, so those copies
+  // are read and not the files on disk. That is one git call per file, and both the header
+  // check and the rules need the text, so it is kept.
   let revision = null;
   if (options.mode === 'staged') {
     revision = ':0';
+  } else if (range) {
+    revision = range.head;
   } else if (options.committedOnly && options.mode === 'branch') {
     revision = 'HEAD';
   }
@@ -270,7 +280,7 @@ export function runCheck(options) {
   // A commit outside the selected paths is not this package's business: its message is
   // scored only when it touched a selected file.
   const hasPaths = (options.paths || []).length > 0;
-  const filesByCommit = hasPaths && base ? getCommitFiles(root, base.sha) : null;
+  const filesByCommit = hasPaths && base ? getCommitFiles(root, base.sha, range ? range.head : 'HEAD') : null;
   for (const commit of commits) {
     if (filesByCommit && !(filesByCommit.get(commit.sha) || []).some(inPaths)) {
       continue;
@@ -283,6 +293,7 @@ export function runCheck(options) {
   const score = scoreFindings(findings, addedLines);
   return {
     base: base ? base.name : null,
+    ...(range && { range: range.raw }),
     baseMissing,
     mode: options.mode,
     files: checkedFiles.length,
