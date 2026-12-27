@@ -70,6 +70,11 @@ test('--stats shows only the ten highest point totals, breaking ties by path', (
   const text = formatText(result, { stats: true });
   assert.match(text, /^z +1 +5\na +1 +1$/m);
   assert.doesNotMatch(text, /^[jk] /m);
+  assert.match(text, /^2 more files with findings not shown\.$/m);
+  const eleven = formatText({ ...RESULT, findings: findings.slice(1) }, { stats: true });
+  assert.match(eleven, /^1 more file with findings not shown\.$/m);
+  const ten = formatText({ ...RESULT, findings: findings.slice(2) }, { stats: true });
+  assert.doesNotMatch(ten, /not shown/);
 });
 
 test('--stats skips the file table for a commit and leaves clean text alone', () => {

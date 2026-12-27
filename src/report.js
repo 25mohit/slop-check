@@ -120,6 +120,8 @@ function formatStats(findings) {
   if (files.length) {
     out.push('', row('File', 'Findings', 'Points'));
     for (const file of files) out.push(row(file.file, file.findings, file.points));
+    const hidden = new Set(findings.map((finding) => finding.file).filter(Boolean)).size - files.length;
+    if (hidden > 0) out.push(`${hidden} more ${hidden === 1 ? 'file' : 'files'} with findings not shown.`);
   }
   return out;
 }

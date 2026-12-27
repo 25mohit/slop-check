@@ -625,11 +625,13 @@ warnings and errors stay on stderr. It cannot be combined with `--json`, `--badg
 Use `slop-check --all --stats` to see where to start on a large codebase. In place of individual findings,
 the first table lists rules by finding count and shows how many distinct files each rule flagged.
 Commit findings count toward their rule only. The second table lists up to ten files by points, the sum of
-their finding weights before any scoring caps. Ties go in rule name or path order.
+their finding weights before any scoring caps, and says how many files are left out. Ties go in rule name
+or path order.
 
 The score, severity counts, exit codes and clean report stay the same. With `--stats --json`, you get the
 full `findings` list plus `stats.rules` (each with `rule`, `findings`, `files`) and `stats.files` (each with
 `file`, `findings`, `points`). Both arrays are empty on a clean run. Use `--stats` with text or JSON only.
+Newer than v1.9.0.
 
 `--fail-on <level>` (or `failOn` in the config) fails the run when any finding
 is at or above `high`, `medium` or `low`, whatever the score. A large pull
