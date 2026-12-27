@@ -386,6 +386,34 @@ test('an unknown --format, or --format with --json or --badge, exits 2', (t) => 
   assert.equal(run(dir, ['--sarif']).code, 2);
 });
 
+test('positionals that are paths give a --path hint without changing base errors', (t) => {
+  const dir = makeRepo(t);
+  const src = join(dir, 'src');
+  mkdirSync(src);
+  writeFileSync(join(src, 'b.js'), 'const b = 2;\n');
+  for (const [cwd, args, message] of [
+    [dir, ['src/b.js'], /unknown base "src\/b.js"/],
+    [dir, ['--staged', 'src/b.js'], /a base only works/],
+    [dir, ['--all', 'src'], /a base only works/],
+    [dir, ['clean.js', 'src/b.js'], /give at most one base/],
+    [src, ['b.js'], /unknown base "b.js"/],
+  ]) {
+    const { code, stderr, stdout } = run(cwd, args);
+    assert.equal(code, 2);
+    assert.equal(stdout, '');
+    assert.match(stderr, message);
+    assert.match(stderr, /--path/);
+  }
+
+  const typo = run(dir, ['missing-branch']);
+  assert.equal(typo.code, 2);
+  assert.equal(typo.stderr, 'slop-check: unknown base "missing-branch"\n');
+
+  git(dir, 'branch', 'src');
+  assert.equal(run(dir, ['src']).code, 0);
+  assert.equal(run(dir, ['--all', 'src']).stderr, 'slop-check: a base only works without --staged or --all\n');
+});
+
 test('--staged and --all together exit 2', (t) => {
   assert.equal(run(makeDirtyBranch(t), ['--staged', '--all']).code, 2);
 });
