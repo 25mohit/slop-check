@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `--format github` prints the findings as GitHub annotations, the same ones as the Action, for a
+  workflow that runs the command line in a step of its own
+  ([#430](https://github.com/tisankanj/slop-check/pull/430), [@ff66ccff](https://github.com/ff66ccff)).
 - The Action has the outputs `high`, `medium` and `low`, the number of findings of each level, and
   `passed`, which is `false` when `max-score` or `fail-on` failed the run
   ([#429](https://github.com/tisankanj/slop-check/pull/429), [@ff66ccff](https://github.com/ff66ccff)).

@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadConfig } from '../src/config.js';
 import { RULES } from '../src/rules.js';
+import { formatAnnotations } from '../src/report.js';
+import { runCheck } from '../src/run.js';
 import { commitFile, git, makeDirtyBranch, makeRepo, makeTempDir } from './helpers.js';
 
 const BIN = fileURLToPath(new URL('../bin/slop-check.js', import.meta.url));
@@ -79,7 +81,7 @@ test('--max-score fails when the score is above it', (t) => {
 
 test('--max-score explains the failure on stderr for machine-readable output', (t) => {
   const dir = makeDirtyBranch(t);
-  for (const args of [['--format', 'gitlab'], ['--format', 'sarif'], ['--format', 'markdown'], ['--badge'], ['--json']]) {
+  for (const args of [['--format', 'gitlab'], ['--format', 'github'], ['--format', 'sarif'], ['--format', 'markdown'], ['--badge'], ['--json']]) {
     const { code, stderr } = run(dir, [...args, '--max-score', '0']);
     assert.equal(code, 1, args.join(' '));
     assert.match(stderr, /slop-check: score 25 is above --max-score 0/, args.join(' '));
@@ -149,7 +151,7 @@ test('FORCE_COLOR enables colour in a pipe unless explicitly disabled', (t) => {
 
 test('FORCE_COLOR leaves non-text reports uncoloured', (t) => {
   const dir = makeDirtyBranch(t);
-  for (const args of [['--json'], ['--badge'], ['--format', 'gitlab'], ['--format', 'sarif'], ['--format', 'markdown']]) {
+  for (const args of [['--json'], ['--badge'], ['--format', 'gitlab'], ['--format', 'github'], ['--format', 'sarif'], ['--format', 'markdown']]) {
     const { code, stdout } = run(dir, args, { FORCE_COLOR: '1' });
     assert.equal(code, 0);
     assert.ok(!stdout.includes('\x1b['), args.join(' '));
@@ -182,11 +184,57 @@ test('--format gitlab prints a GitLab Code Quality report', (t) => {
   assert.ok(report.every((entry) => entry.check_name && entry.location.path));
 });
 
+test('--format github matches the Action annotation format', (t) => {
+  const dir = makeDirtyBranch(t);
+  const result = runCheck({ cwd: dir, mode: 'branch', config: loadConfig(dir) });
+  const expected = formatAnnotations(result.findings);
+  const { stdout, code } = run(dir, ['--format', 'github']);
+  assert.equal(code, 0);
+  assert.equal(stdout, `${expected.join('\n')}\n`);
+});
+
+test('--format github escapes workflow command characters', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'a,b%c.js', 'debugger;\n');
+  const { stdout, code } = run(dir, ['--all', '--format', 'github']);
+  assert.equal(code, 0);
+  assert.match(stdout, /^::warning file=a%2Cb%25c\.js,line=1,title=debug-leftover::/m);
+  assert.doesNotMatch(stdout, /^::warning file=a,b%c\.js,/m);
+});
+
+test('--format github limits annotations and reports omitted findings', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'many.js', 'debugger;\n'.repeat(12));
+  const { stdout, code } = run(dir, ['--all', '--format', 'github']);
+  const annotations = stdout.match(/^::(?:error|warning|notice) file=.*$/gm) || [];
+  assert.equal(code, 0);
+  assert.equal(annotations.length, 10);
+  assert.match(stdout, /slop-check: Annotated 10 of 12 file findings\. Run slop-check without --format to see the rest\./);
+  assert.doesNotMatch(stdout, /job summary/);
+});
+
+test('--format github prints the same annotations as the Action when both are cut (#376)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'many.js', `${'debugger;\n'.repeat(12)}${'try { a(); } catch (e) {}\n'.repeat(9)}`);
+  const isAnnotation = (line) => line.startsWith('::');
+  const action = formatAnnotations(runCheck({ cwd: dir, mode: 'all' }).findings).filter(isAnnotation);
+  const { stdout } = run(dir, ['--all', '--format', 'github']);
+  assert.deepEqual(stdout.split('\n').filter(isAnnotation), action);
+  assert.equal(action.filter((line) => line.startsWith('::error')).length, 8);
+  assert.equal(action.filter((line) => line.startsWith('::warning')).length, 10);
+});
+
+test('--format github prints nothing when there are no findings', (t) => {
+  const { stdout, code } = run(makeRepo(t), ['--all', '--format', 'github']);
+  assert.equal(code, 0);
+  assert.equal(stdout, '');
+});
+
 test('an unknown --format, or --format with --json or --badge, exits 2', (t) => {
   const dir = makeDirtyBranch(t);
   const unknown = run(dir, ['--format', 'xml']);
   assert.equal(unknown.code, 2);
-  assert.equal(unknown.stderr, 'slop-check: unknown --format "xml". Use --format gitlab, --format sarif or --format markdown.\n');
+  assert.equal(unknown.stderr, 'slop-check: unknown --format "xml". Use --format gitlab, --format github, --format sarif or --format markdown.\n');
   for (const flag of ['--json', '--badge']) {
     const both = run(dir, ['--format', 'gitlab', flag]);
     assert.equal(both.code, 2);
@@ -1037,10 +1085,11 @@ test('--format markdown prints the report with links to the docs of this version
   assert.doesNotMatch(stdout, /<!-- slop-check/);
 });
 
-test('--format markdown checks notebooks, and gitlab and sarif do not', (t) => {
+test('--format markdown checks notebooks, and github, gitlab and sarif do not', (t) => {
   const dir = makeRepo(t);
   commitFile(dir, 'a.ipynb', JSON.stringify({ cells: [{ cell_type: 'code', source: 'print("here")' }] }));
   assert.match(run(dir, ['--all', '--format', 'markdown']).stdout, /a\.ipynb\n {2}cell 1, line 1 {2}debug-leftover/);
+  assert.equal(run(dir, ['--all', '--format', 'github']).stdout, '');
   assert.equal(run(dir, ['--all', '--format', 'gitlab']).stdout, '[]\n');
   assert.deepEqual(JSON.parse(run(dir, ['--all', '--format', 'sarif']).stdout).runs[0].results, []);
 });

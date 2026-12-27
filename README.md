@@ -554,7 +554,7 @@ slop-check <A>..<B>        check the commits from the merge base of A and B up t
   --stdin                  read a unified diff from standard input
   --json                   print JSON instead of text
   --badge                  print a README badge for this score
-  --format <name>          print a report in gitlab, sarif or markdown format
+  --format <name>          print a report in gitlab, github, sarif or markdown format
   --max-score <n>          exit 1 if the score is above n
   --fail-on <level>        exit 1 if a finding is at or above high, medium or low
   --exit-zero              report failed limits but exit 0
@@ -606,6 +606,19 @@ limits failed, `passed` stays `false` in JSON, and errors still exit 2.
 level (`"high"`, `"medium"`, `"low"` or `null`), and `passed` is `true` when the score does
 not exceed `maxScore` and no finding is at or above `failOn`. Each finding has `rule`, `weight`, `message`, and either `file`
 and `line` or `commit`.
+
+## GitHub Actions annotations
+
+`--format github` prints the same annotations as the [Action](#github-action-check-every-pull-request), for a workflow that runs slop-check
+in a step of its own:
+
+```yaml
+- run: npx @tisankan/slop-check origin/main --format github --fail-on high
+```
+
+High findings are errors, medium ones warnings and low ones notices. GitHub shows only a few per step, so it prints
+at most 8 high, 10 medium and 10 low ones, and one line says how many were left out. Findings in commit messages and
+notebooks have no line in a file, so they are not in this output. With no file findings it prints nothing. Newer than v1.8.0.
 
 ## GitLab Code Quality report
 

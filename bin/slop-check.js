@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { CONFIG_FILE, enabledRules, loadConfig } from '../src/config.js';
 import { findRepoRoot, parseRange, SlopCheckError } from '../src/git.js';
-import { formatGitlab, formatJson, formatMarkdown, formatSarif, formatText } from '../src/report.js';
+import { formatAnnotations, formatGitlab, formatJson, formatMarkdown, formatSarif, formatText } from '../src/report.js';
 import { RULES } from '../src/rules.js';
 import { runCheck } from '../src/run.js';
 import { badgeMarkdown } from '../src/score.js';
@@ -27,7 +27,7 @@ Options:
   --stdin                  read a unified diff from standard input
   --json                   print JSON instead of text
   --badge                  print a README badge for this score
-  --format <name>          print a report in gitlab, sarif or markdown format
+  --format <name>          print a report in gitlab, github, sarif or markdown format
   --max-score <n>          exit 1 if the score is above n
   --fail-on <level>        exit 1 if a finding is at or above high, medium or low
   --exit-zero              report failed limits but exit 0
@@ -304,8 +304,8 @@ function main() {
   } else if (positionals.length === 1) {
     parseRange(positionals[0]);
   }
-  if (flags.format !== undefined && flags.format !== 'gitlab' && flags.format !== 'sarif' && flags.format !== 'markdown') {
-    throw new SlopCheckError(`unknown --format "${flags.format}". Use --format gitlab, --format sarif or --format markdown.`);
+  if (flags.format !== undefined && flags.format !== 'gitlab' && flags.format !== 'github' && flags.format !== 'sarif' && flags.format !== 'markdown') {
+    throw new SlopCheckError(`unknown --format "${flags.format}". Use --format gitlab, --format github, --format sarif or --format markdown.`);
   }
   if (flags.format && (flags.json || flags.badge)) {
     throw new SlopCheckError('use only one of --format, --json and --badge');
@@ -346,7 +346,8 @@ function main() {
   const result = runCheck({
     baseline: flags.baseline, updateBaseline: flags['update-baseline'],
     cwd: process.cwd(), mode, ref: positionals[0], commitMsg: commitMsgFile, config, diffText,
-    paths: flags.path, untracked: !flags['no-untracked'], notebooks: flags.format !== 'gitlab' && flags.format !== 'sarif',
+    paths: flags.path, untracked: !flags['no-untracked'],
+    notebooks: flags.format !== 'gitlab' && flags.format !== 'github' && flags.format !== 'sarif',
   });
   for (const warning of result.notebookWarnings || []) {
     process.stderr.write(`slop-check: warning: ${warning}\n`);
@@ -378,6 +379,10 @@ function main() {
 
   if (flags.format === 'gitlab') {
     process.stdout.write(formatGitlab(result));
+  } else if (flags.format === 'github') {
+    for (const line of formatAnnotations(result.findings, 'Run slop-check without --format to see the rest.')) {
+      process.stdout.write(`${line}\n`);
+    }
   } else if (flags.format === 'sarif') {
     process.stdout.write(formatSarif(result, { version: readVersion() }));
   } else if (flags.format === 'markdown') {
