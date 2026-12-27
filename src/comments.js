@@ -18,6 +18,7 @@ const SHELL_EXTENSIONS = new Set(['sh', 'bash', 'zsh']);
 const POWERSHELL_EXTENSIONS = new Set(['ps1', 'psm1']);
 const POWERSHELL_BLOCK = { open: '<#', close: '#>', nest: false };
 const JULIA_BLOCK = { open: '#=', close: '=#', nest: true };
+const SQL_BLOCK = { open: '/*', close: '*/', nest: false };
 const HEREDOC_EXTENSIONS = new Set(['rb', ...SHELL_EXTENSIONS]);
 // Ruby heredocs take no space after `<<`, since `a << b` is a shift. Shell allows one,
 // and a backslash before the word, as in `cat << EOF` and `cat <<\EOF`.
@@ -35,6 +36,9 @@ export function getBlockCommentSyntax(extension) {
   }
   if (extension === 'jl') {
     return JULIA_BLOCK;
+  }
+  if (extension === 'sql') {
+    return SQL_BLOCK;
   }
   return null;
 }
@@ -64,7 +68,7 @@ export function scanSlashBlock(text, start, extension, depth = 1) {
 }
 
 export function tracksMultilineStrings(extension) {
-  return extension === 'py' || extension === 'jl' || extension === 'java' || extension === 'swift' || extension === 'rs' || RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension)
+  return extension === 'py' || extension === 'jl' || extension === 'sql' || extension === 'java' || extension === 'swift' || extension === 'rs' || RAW_TRIPLE_QUOTE_EXTENSIONS.has(extension)
     || POWERSHELL_EXTENSIONS.has(extension) || BACKTICK_EXTENSIONS.has(extension) || HEREDOC_EXTENSIONS.has(extension);
 }
 
@@ -712,9 +716,12 @@ function opensHereString(before, openQuote) {
   return !/\w$/.test(before) && !/[;(){}|]#/.test(before) && openPowerShellQuote(before, openQuote) === null;
 }
 
-function scanHashLine(line, extension, state) {
+function scanBlockLine(line, extension, state) {
   const block = getBlockCommentSyntax(extension);
   const isPowerShell = POWERSHELL_EXTENSIONS.has(extension);
+  const isSql = extension === 'sql';
+  const marker = isSql ? MARKERS.dash : MARKERS.hash;
+  const blockText = (text) => isSql ? text.trim().replace(/^\*+/, '').trimStart() : text.trim();
   let quote = state?.quote ?? null;
   const text = line.trimStart();
   let i = 0;
@@ -740,10 +747,10 @@ function scanHashLine(line, extension, state) {
       if (state) {
         state.blockDepth = depth;
       }
-      const comment = text.trim();
+      const comment = blockText(text);
       return { comment, comments: [comment], codeText: '', isCommentLine: true, sawBlock: true };
     }
-    const before = text.slice(0, closeAt).trim();
+    const before = blockText(text.slice(0, closeAt));
     if (before !== '') {
       comments.push(before);
     }
@@ -758,7 +765,7 @@ function scanHashLine(line, extension, state) {
 
     if (quote) {
       // Backslash is plain text in PowerShell strings; double-quoted strings escape with backtick.
-      const literal = quote === "'" && isPowerShell;
+      const literal = isSql || (quote === "'" && isPowerShell);
       const escapeChar = isPowerShell && quote === '"' ? '`' : '\\';
       if (char === escapeChar && !literal) {
         i += 1;
@@ -796,12 +803,19 @@ function scanHashLine(line, extension, state) {
       continue;
     }
 
+    // SQL optimizer hints are directives. Like a quoted value, their contents are opaque.
+    if (isSql && text.startsWith('/*+', i)) {
+      quote = '*/';
+      i += 2;
+      continue;
+    }
+
     if (text.startsWith(block.open, i)) {
       codeParts.push(text.slice(codeStart, i));
       const { closeAt, depth } = scanBlockComment(text, i + block.open.length, block, 1);
       sawBlock = true;
       if (closeAt === -1) {
-        const inner = text.slice(i + block.open.length).trim();
+        const inner = blockText(text.slice(i + block.open.length));
         if (inner !== '') {
           comments.push(inner);
         }
@@ -809,7 +823,7 @@ function scanHashLine(line, extension, state) {
         codeStart = text.length;
         break;
       }
-      const inner = text.slice(i + block.open.length, closeAt).trim();
+      const inner = blockText(text.slice(i + block.open.length, closeAt));
       if (inner !== '') {
         comments.push(inner);
       }
@@ -818,9 +832,9 @@ function scanHashLine(line, extension, state) {
       continue;
     }
 
-    if (char === '#' && (i === 0 || text[i - 1] === ' ' || text[i - 1] === '\t')) {
+    if (text.startsWith(marker, i) && (isSql || i === 0 || text[i - 1] === ' ' || text[i - 1] === '\t')) {
       codeParts.push(text.slice(codeStart, i));
-      const inlineText = text.slice(i + 1).replace(/^[/#-]+/, '').trim();
+      const inlineText = text.slice(i + marker.length).replace(/^[/#-]+/, '').trim();
       comments.push(inlineText);
       codeStart = text.length;
       quote = null;
@@ -832,7 +846,7 @@ function scanHashLine(line, extension, state) {
     codeParts.push(text.slice(codeStart));
   }
   if (state) {
-    state.quote = quote?.length > 1 ? quote : null;
+    state.quote = isSql || quote?.length > 1 ? quote : null;
     state.blockDepth = blockDepth;
   }
 
@@ -846,12 +860,12 @@ function scanHashLine(line, extension, state) {
   return { comment, comments, codeText, isCommentLine, sawBlock };
 }
 
-export function readHashBlockLine(text, extension, state) {
+export function readBlockLine(text, extension, state) {
   const trimmed = text.trimStart();
-  if (!state.quote && !state.blockDepth && trimmed.startsWith('#!')) {
+  if (extension !== 'sql' && !state.quote && !state.blockDepth && trimmed.startsWith('#!')) {
     return { comment: null, isCommentLine: false, isDoc: false };
   }
-  const { comment, comments, codeText, isCommentLine, sawBlock } = scanHashLine(text, extension, state);
+  const { comment, comments, codeText, isCommentLine, sawBlock } = scanBlockLine(text, extension, state);
   const entry = { comment, comments, isCommentLine, isDoc: false };
   if (sawBlock && !isCommentLine) {
     entry.text = codeText;
@@ -923,8 +937,8 @@ export function getComment(text, style, extension = '', state = null, info = {})
   if (style === 'hash' && !state?.quote && !state?.blockDepth && trimmed.startsWith('#!')) {
     return null;
   }
-  if (style === 'hash' && getBlockCommentSyntax(extension)) {
-    return scanHashLine(text, extension, state).comment;
+  if (getBlockCommentSyntax(extension)) {
+    return scanBlockLine(text, extension, state).comment;
   }
 
   const marker = MARKERS[style];

@@ -853,6 +853,36 @@ describe('Rust #[cfg(test)] items (#148)', () => {
   });
 });
 
+test('SQL checks block and line comments in the same migration (#463)', () => {
+  const findings = checkFile({
+    path: 'a.sql',
+    lines: lines(
+      '/*',
+      '  Let me add the index for this query',
+      '*/',
+      'SELECT id FROM users; /* ... rest of the code ... */',
+      '-- Let me check the join',
+    ).map(([number, text]) => ({ number, text })),
+  }, DEFAULT_RULES);
+  assert.deepEqual(findings.map((f) => [f.rule, f.line]), [
+    ['narration-comment', 2],
+    ['placeholder-code', 4],
+    ['narration-comment', 5],
+  ]);
+});
+
+test('SQL resumes scanning after quoted markers, hints and block comments', () => {
+  assert.deepEqual(ruleIds('a.sql', lines(
+    "SELECT '/* Let me explain */';",
+    "SELECT 'a string",
+    "/* ... existing code ... */';",
+    "SELECT '/*';",
+    'SELECT /*+ INDEX(users idx) */ id FROM users; /*',
+    ' * Let me check the index',
+    ' */ SELECT 1; /* ... existing code ... */ -- Let me check the join',
+  )), ['narration-comment', 'placeholder-code', 'narration-comment']);
+});
+
 describe('Zig, Solidity, PowerShell and Julia comments (#195)', () => {
   test('flags placeholder-code in Zig and Solidity files', () => {
     assert.deepEqual(

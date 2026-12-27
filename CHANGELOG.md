@@ -18,6 +18,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   paths outside the repository, and loops exit 2
   ([#440](https://github.com/tisankanj/slop-check/pull/440), [@monchorox](https://github.com/monchorox)).
 
+### Fixed
+
+- SQL files now check `/* ... */` comments across lines and after code, skipping quoted
+  markers and optimizer hints ([#463](https://github.com/tisankanj/slop-check/issues/463)).
+
 ## [1.9.0] - 2026-12-27
 
 ### Added
