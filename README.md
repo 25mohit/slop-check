@@ -223,7 +223,7 @@ slop-check checks these languages and file types:
 | `#` | Python, Ruby, Shell (sh, bash, zsh), PowerShell, YAML, TOML, Terraform, R, Perl, Elixir, Julia, Dockerfile, Containerfile, Makefile (.mk) |
 | `--` | SQL, Lua, Haskell |
 | Text | Markdown, MDX and plain text (buzzwords, plus template placeholders and chat replies (`chat-reply-markdown`) in Markdown) |
-| Code cells | Jupyter notebooks (`.ipynb`, CLI `--all` and `--staged`) |
+| Code cells | Jupyter notebooks (`.ipynb`, CLI only) |
 
 In HTML, Vue and Svelte files, a `<script>` block is read as JavaScript (TypeScript with
 `lang="ts"`) and a `<style>` block as CSS (SCSS or Less with `lang="scss"` or `lang="less"`).
@@ -244,12 +244,14 @@ Ruby checks also cover `Rakefile`, `Gemfile`, `.rake`, `.gemspec` and `.ru`
 files, and PHP checks also cover `.phtml` templates. Files in other languages
 are skipped.
 
-For Jupyter notebooks (`.ipynb`), the CLI checks code cells with `--all` or `--staged`
-(including runs scoped with `--path`). It uses the kernel language, defaulting to
-Python if none is recorded. Text, Markdown and `--json` reports use one-based cell
-and cell-local line numbers. `slop-check-ignore-file` in any code cell counts for the whole notebook. Markdown, cell output, and notebook metadata are not
-linted, and no cell is executed. The same 1 MiB source-file limit applies to notebooks.
-Branch and stdin diffs, the GitHub Action, and SARIF and GitLab reports do not check notebooks.
+For Jupyter notebooks (`.ipynb`), the CLI checks every code cell with `--all` or `--staged`, and only
+the code cells whose source changed when it checks a branch or a range. A notebook that was renamed and
+run again in the same change can count as new. `--path` works in all of them.
+It uses the kernel language, defaulting to Python if none is recorded. Text, Markdown and `--json`
+reports use one-based cell and cell-local line numbers. `slop-check-ignore-file` in any code cell counts
+for the whole notebook. Markdown, cell output, and notebook metadata are not linted, and no cell is
+executed. The same 1 MiB source-file limit applies to notebooks.
+Stdin diffs, the GitHub Action, and SARIF and GitLab reports do not check notebooks.
 
 ## Quiet on human code
 
