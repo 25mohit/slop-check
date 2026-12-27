@@ -321,7 +321,7 @@ function isBinary(buffer) {
 // Reads a whole file, or null when there is nothing to read. With a revision (`HEAD`, or `:0`
 // for the staged copy) it reads that copy, not the one on disk. A file that exists but cannot
 // be read is an error, so `--all` never leaves it out of the score without a word.
-export function readSourceLines(cwd, path, revision = null) {
+export function readSourceLines(cwd, path, revision = null, maxBytes = MAX_FILE_BYTES) {
   let text;
   if (revision) {
     try {
@@ -330,7 +330,7 @@ export function readSourceLines(cwd, path, revision = null) {
       // Only context for the changed lines: without it they are read on their own.
       return null;
     }
-    if (Buffer.byteLength(text) > MAX_FILE_BYTES || text.slice(0, 8000).includes('\0')) {
+    if (Buffer.byteLength(text) > maxBytes || text.slice(0, 8000).includes('\0')) {
       return null;
     }
   } else {
@@ -342,7 +342,7 @@ export function readSourceLines(cwd, path, revision = null) {
       // Tracked but deleted in the working tree: nothing to read.
       return null;
     }
-    if (!stats.isFile() || stats.size > MAX_FILE_BYTES) {
+    if (!stats.isFile() || stats.size > maxBytes) {
       return null;
     }
     const buffer = readFileSync(fullPath);

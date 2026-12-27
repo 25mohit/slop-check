@@ -193,7 +193,8 @@ export function runCheck(options) {
         if (!isNotebook(path) || !isChecked(path)) continue;
         const lines = readSourceLines(root, path, revision);
         if (lines) {
-          const baseLines = basePath && readSourceLines(root, basePath, baseSha || 'HEAD');
+          // The base copy is only compared, and it can be over the limit when this change cleared its outputs.
+          const baseLines = basePath && readSourceLines(root, basePath, baseSha || 'HEAD', Infinity);
           const baseCells = baseLines ? readNotebook(basePath, baseLines).files : null;
           files.push({ path, lines, baseCells: baseCells || [] });
         } else if (isOverSizeLimit(root, path, revision)) {

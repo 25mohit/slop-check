@@ -239,11 +239,15 @@ test('branch mode checks only the notebook code cells whose source changed', (t)
   assert.deepEqual(cellPlaces(changed), [['new.ipynb', 1, 1, 'debug-leftover'], ['old.ipynb', 4, 2, 'debug-leftover']]);
   assert.equal(changed.addedLines, 3);
 
+  // The base has this cell once, so the copy is new.
+  commitFile(dir, 'old.ipynb', notebook(code('print("here")'), code('x = 1'), code('print("here")')));
+  assert.deepEqual(cellPlaces(branch({ paths: ['old.ipynb'] })), [['old.ipynb', 3, 1, 'debug-leftover']]);
+
   // Like other files, a branch run reads the notebook on disk, and new files git does not track.
   writeFileSync(join(dir, 'new.ipynb'), notebook(code('x = 3')));
   writeFileSync(join(dir, 'untracked.ipynb'), notebook(code('print("here")')));
   assert.deepEqual(cellPlaces(branch({ untracked: true })), [
-    ['old.ipynb', 4, 2, 'debug-leftover'], ['untracked.ipynb', 1, 1, 'debug-leftover'],
+    ['old.ipynb', 3, 1, 'debug-leftover'], ['untracked.ipynb', 1, 1, 'debug-leftover'],
   ]);
 });
 
@@ -260,6 +264,33 @@ test('branch mode compares a renamed notebook with its old path and respects mar
   const result = runCheck({ cwd: dir, mode: 'branch', ref: 'main', notebooks: true });
   assert.deepEqual(cellPlaces(result), [['b.ipynb', 22, 2, 'debug-leftover']]);
   assert.equal(result.ignoredFiles, 1);
+});
+
+test('clearing the outputs of a notebook over the size limit does not make its old cells new', (t) => {
+  const dir = makeRepo(t);
+  const notebook = (outputs, ...sources) => JSON.stringify({ cells: sources.map((source) => ({ cell_type: 'code', source, outputs })) });
+  commitFile(dir, 'a.ipynb', notebook(['x'.repeat(1024 * 1024)], 'print("here")'));
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  commitFile(dir, 'a.ipynb', notebook([], 'print("here")', 'x = 1'));
+  const result = runCheck({ cwd: dir, mode: 'branch', ref: 'main', notebooks: true });
+  assert.deepEqual([result.findings, result.addedLines, result.skippedLarge], [[], 1, 0]);
+});
+
+test('a range reads notebooks from its two commits, not from disk', (t) => {
+  const dir = makeRepo(t);
+  const notebook = (...sources) => JSON.stringify({ cells: sources.map((source) => ({ cell_type: 'code', source })) }, null, 1);
+  commitFile(dir, 'a.ipynb', notebook('x = 1'));
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  commitFile(dir, 'a.ipynb', notebook('x = 1', 'print("here")'));
+  commitFile(dir, 'big.ipynb', notebook('y'.repeat(1024 * 1024)));
+  git(dir, 'checkout', '-q', 'main');
+  writeFileSync(join(dir, 'a.ipynb'), notebook('x = 1', 'x = 2', 'print("here")'));
+  writeFileSync(join(dir, 'untracked.ipynb'), notebook('print("here")'));
+  const check = (ref) => runCheck({ cwd: dir, mode: 'branch', ref, notebooks: true, untracked: true });
+  const result = check('main..feature');
+  assert.deepEqual(cellPlaces(result), [['a.ipynb', 2, 1, 'debug-leftover']]);
+  assert.equal(result.skippedLarge, 1);
+  assert.equal(check('feature..main').files, 0);
 });
 
 test('oversized notebooks stay outside the source file limit', (t) => {
