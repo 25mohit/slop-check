@@ -18,6 +18,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   paths outside the repository, and loops exit 2
   ([#440](https://github.com/tisankanj/slop-check/pull/440), [@monchorox](https://github.com/monchorox)).
 
+### Fixed
+
+- Test repositories no longer start automatic Git maintenance, which could remove
+  a lock file while a test was copying it ([#498](https://github.com/tisankanj/slop-check/issues/498)).
+
 ## [1.9.0] - 2026-12-27
 
 ### Added

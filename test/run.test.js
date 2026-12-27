@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { makePathFilter, runCheck } from '../src/run.js';
 import { git as runGit, SlopCheckError } from '../src/git.js';
 import { formatJson, formatText } from '../src/report.js';
-import { makeTempDir } from './helpers.js';
+import { initRepo, makeTempDir } from './helpers.js';
 
 function git(cwd, ...args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -23,10 +23,7 @@ test('a wildcard --path does not backtrack on a long path', (t) => {
 
 function makeRepo(t) {
   const dir = makeTempDir(t, 'slop-check-run-');
-  git(dir, 'init', '-q', '-b', 'main');
-  git(dir, 'config', 'user.name', 'Test');
-  git(dir, 'config', 'user.email', 'test@example.com');
-  git(dir, 'config', 'commit.gpgsign', 'false');
+  initRepo(dir);
   writeFileSync(join(dir, 'clean.js'), 'const a = 1;\n');
   git(dir, 'add', '.');
   git(dir, 'commit', '-q', '-m', 'chore: start');
@@ -475,7 +472,7 @@ test('outside a git repository it throws a readable error', (t) => {
 
 test('a repository with no commits throws a readable error', (t) => {
   const dir = makeTempDir(t, 'slop-check-empty-');
-  git(dir, 'init', '-q', '-b', 'main');
+  initRepo(dir);
   assert.throws(
     () => runCheck({ cwd: dir, mode: 'branch' }),
     (error) => error instanceof SlopCheckError && /no commits yet/.test(error.message),
@@ -559,7 +556,7 @@ test('a shallow clone gets a hint about fetching full history', (t) => {
 
 test('staged mode works in a repo with no commits yet', (t) => {
   const dir = makeTempDir(t, 'slop-check-first-');
-  git(dir, 'init', '-q', '-b', 'main');
+  initRepo(dir);
   writeFileSync(join(dir, 'a.js'), 'debugger;\n');
   git(dir, 'add', 'a.js');
   assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'staged' })), ['debug-leftover']);
@@ -969,10 +966,7 @@ test('commit-msg mode detects non-# auto comment prefix without scissors', (t) =
 // see it. A file git ignores stays out, and --staged stays staged-only (#11).
 function makeUntrackedRepo(t, ignoreLine) {
   const dir = makeTempDir(t, 'slop-check-untracked-');
-  git(dir, 'init', '-q', '-b', 'main');
-  git(dir, 'config', 'user.name', 'Test');
-  git(dir, 'config', 'user.email', 'test@example.com');
-  git(dir, 'config', 'commit.gpgsign', 'false');
+  initRepo(dir);
   writeFileSync(join(dir, 'clean.js'), 'const a = 1;\n');
   if (ignoreLine) {
     writeFileSync(join(dir, '.gitignore'), `${ignoreLine}\n`);
