@@ -593,6 +593,7 @@ slop-check <A>..<B>        check the commits from the merge base of A and B up t
   --config <file>          read this config file, not .slopcheckrc.json in the root
   --ignore <glob>          skip paths matching glob (repeatable)
   --path <path>            check only this file or folder, or a glob (repeatable)
+  --rule <id>              run only this rule, ignoring config and overrides (repeatable)
   --list-rules             print every rule with its weight and status (supports --json)
   --init                   create a starter .slopcheckrc.json in the repository root
   --explain <rule>         explain a rule with examples
@@ -619,6 +620,8 @@ from the folder you run the command in, and the report still shows repo-relative
 folders. `*` and `**` work as in `ignore` (`--path 'packages/*/src'`). That gives each package in a
 monorepo its own score and its own `--max-score`. When the paths select no file to check, for example a
 package the branch did not touch, slop-check says so on stderr and exits `0`.
+
+`--rule <id>` runs only that rule across branch, `--staged`, `--stdin`, `--all` and `--commit-msg` modes. Repeat it to run more than one rule. The selected rules run even when they are off by default (such as `em-dash`) or turned off in `.slopcheckrc.json`, and `overrides` do not turn them off either. The score counts only the rules that ran. An unknown rule id or `--rule` combined with `--update-baseline` exits `2`.
 
 `--quiet` prints nothing when a run has no findings, for example in a Git hook. Findings print as usual, and
 warnings and errors stay on stderr. It cannot be combined with `--json`, `--badge` or `--format`.

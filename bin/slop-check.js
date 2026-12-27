@@ -38,6 +38,7 @@ Options:
   --config <file>          read this config file, not .slopcheckrc.json in the root
   --ignore <glob>          skip paths matching glob (repeatable)
   --path <path>            check only this file or folder, or a glob (repeatable)
+  --rule <id>              run only this rule, ignoring config and overrides (repeatable)
   --list-rules             print every rule with its weight and status (supports --json)
   --init                   create a starter .slopcheckrc.json in the repository root
   --explain <rule>         explain a rule with examples
@@ -69,6 +70,7 @@ const OPTIONS = {
   config: { type: 'string' },
   ignore: { type: 'string', multiple: true },
   path: { type: 'string', multiple: true },
+  rule: { type: 'string', multiple: true },
   init: { type: 'boolean' },
   'list-rules': { type: 'boolean' },
   explain: { type: 'string' },
@@ -180,6 +182,23 @@ function explainRule(ruleId) {
   return `${section}\n`;
 }
 
+function parseRules(values) {
+  if (!values) {
+    return null;
+  }
+  const knownIds = RULES.map((rule) => rule.id);
+  const unique = [];
+  for (const ruleId of values) {
+    if (!knownIds.includes(ruleId)) {
+      throw new SlopCheckError(`unknown rule "${ruleId}". Valid rules: ${knownIds.join(', ')}`);
+    }
+    if (!unique.includes(ruleId)) {
+      unique.push(ruleId);
+    }
+  }
+  return unique;
+}
+
 function parseMaxScore(value) {
   if (value === undefined) {
     return null;
@@ -193,7 +212,7 @@ function parseMaxScore(value) {
   return number;
 }
 
-const VALUE_OPTIONS = new Set(['--max-score', '--config', '--ignore', '--fail-on', '--baseline', '--update-baseline', '--output']);
+const VALUE_OPTIONS = new Set(['--max-score', '--config', '--ignore', '--rule', '--fail-on', '--baseline', '--update-baseline', '--output']);
 
 // `--commit-msg` takes the file as a positional so pre-commit can run
 // `slop-check --commit-msg <user-args...> <file>`, while still allowing
@@ -369,6 +388,9 @@ function main() {
   if (flags['report-unused-ignores'] && !flags.all) {
     throw new SlopCheckError('--report-unused-ignores only works with --all');
   }
+  if (flags.rule && flags['update-baseline'] !== undefined) {
+  throw new SlopCheckError('--rule cannot be used with --update-baseline');
+  }
   let commitMsgFile = null;
   if (flags['commit-msg']) {
     const files = inlineCommitMsg !== null ? [inlineCommitMsg, ...positionals] : positionals;
@@ -415,6 +437,10 @@ function main() {
   }
   if (flags.ignore) {
     config.ignore = [...config.ignore, ...flags.ignore];
+  }
+  const flagRules = parseRules(flags.rule);
+  if (flagRules) {
+    config.onlyRules = flagRules;
   }
 
   let mode = 'branch';
