@@ -549,7 +549,7 @@ slop-check <A>..<B>        check the commits from the merge base of A and B up t
   --stdin                  read a unified diff from standard input
   --json                   print JSON instead of text
   --badge                  print a README badge for this score
-  --format <name>          print a report in gitlab, sarif or markdown format
+  --format <name>          print a report in gitlab, github, sarif or markdown format
   --max-score <n>          exit 1 if the score is above n
   --fail-on <level>        exit 1 if a finding is at or above high, medium or low
   --exit-zero              report failed limits but exit 0
@@ -600,6 +600,22 @@ limits failed, `passed` stays `false` in JSON, and errors still exit 2.
 level (`"high"`, `"medium"`, `"low"` or `null`), and `passed` is `true` when the score does
 not exceed `maxScore` and no finding is at or above `failOn`. Each finding has `rule`, `weight`, `message`, and either `file`
 and `line` or `commit`.
+
+## GitHub Actions annotations
+
+`--format github` prints file findings as GitHub Actions workflow commands, using
+`error` for high findings, `warning` for medium findings and `notice` for low
+findings. The command prints at most 10 annotations, in the same order and with
+the same escaping as the GitHub Action. Findings without a file and line, and
+Jupyter notebook findings, are left out because GitHub cannot attach those
+annotations to file lines. If more than 10 file findings are available, the
+output says how many were shown and that the remaining findings are not shown.
+
+```yaml
+- run: npx @tisankan/slop-check origin/main --format github
+```
+
+The format prints nothing on standard output when there are no file findings.
 
 ## GitLab Code Quality report
 

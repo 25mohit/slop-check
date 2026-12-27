@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `--format github` prints up to 10 file findings as GitHub Actions workflow
+  annotations, using the same commands and escaping as the GitHub Action
+  ([#376](https://github.com/tisankanj/slop-check/issues/376)).
 - Branch mode checks Jupyter notebooks (`.ipynb`): the code cells whose source changed since the
   base. A change to outputs, metadata or Markdown cells gives no finding
   ([#422](https://github.com/tisankanj/slop-check/pull/422), [@blazze-dev](https://github.com/blazze-dev)).
