@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { matchGlob, loadConfig, loadConfigFile, enabledRules, isIgnored, KNOWN_KEYS, ALLOWED_KEYS } from '../src/config.js';
 import { RULES } from '../src/rules.js';
@@ -412,4 +412,150 @@ test('the README and the schema name one schema URL, for this version or the nex
   const pinned = $id.match(/\/v(\d+\.\d+\.\d+)\/schema\//)[1];
   const { version } = JSON.parse(read('../package.json'));
   assert.ok(pinned.localeCompare(version, 'en', { numeric: true }) >= 0, `${pinned} is older than ${version}`);
+});
+
+test('extends loads a base config and local keys win key by key (#286)', (t) => {
+  const dir = dirWithConfig(t);
+  writeFileSync(join(dir, 'base.json'), JSON.stringify({
+    maxScore: 10,
+    failOn: 'medium',
+    baseline: '.base-baseline.json',
+    rules: { 'em-dash': 'on', buzzword: 'on', 'debug-leftover': 'off' },
+    ignore: ['generated/**'],
+    overrides: [{ files: ['docs/**'], rules: { 'em-dash': 'off', buzzword: 'off' } }],
+  }));
+  writeFileSync(join(dir, '.slopcheckrc.json'), JSON.stringify({
+    extends: './base.json',
+    maxScore: 0,
+    rules: { 'em-dash': 'off' },
+    ignore: ['legacy/**'],
+    overrides: [{ files: ['docs/**'], rules: { 'em-dash': 'on' } }],
+  }));
+
+  const config = loadConfig(dir);
+  assert.deepEqual(config.errors, []);
+  assert.deepEqual(config.warnings, []);
+  assert.equal(config.maxScore, 0);
+  assert.equal(config.failOn, 'medium');
+  assert.equal(config.baseline, '.base-baseline.json');
+  assert.deepEqual(config.rules, { 'em-dash': 'off', buzzword: 'on', 'debug-leftover': 'off' });
+  assert.deepEqual(config.ignore, ['generated/**', 'legacy/**']);
+  assert.equal(config.overrides.length, 2);
+  assert.equal(enabledRules(config, 'docs/guide.md').has('em-dash'), true);
+  assert.equal(enabledRules(config, 'docs/guide.md').has('buzzword'), false);
+});
+
+test('extends accepts a list of base files in order, nested paths, and diamond graphs (#286)', (t) => {
+  const dir = dirWithConfig(t);
+  mkdirSync(join(dir, 'configs', 'shared'), { recursive: true });
+  writeFileSync(join(dir, 'configs', 'shared', 'common.json'), JSON.stringify({
+    baseline: '.shared-baseline.json',
+    rules: { 'em-dash': 'on', buzzword: 'on' },
+    ignore: ['common/**'],
+    unknownShared: true,
+  }));
+  writeFileSync(join(dir, 'configs', 'a.json'), JSON.stringify({
+    extends: './shared/common.json',
+    maxScore: 20,
+    failOn: 'low',
+    ignore: ['a/**'],
+  }));
+  writeFileSync(join(dir, 'configs', 'b.json'), JSON.stringify({
+    extends: './shared/common.json',
+    failOn: 'high',
+    rules: { buzzword: 'off' },
+    ignore: ['b/**'],
+  }));
+  writeFileSync(join(dir, '.slopcheckrc.json'), JSON.stringify({
+    extends: ['./configs/a.json', './configs/b.json'],
+    ignore: ['local/**'],
+  }));
+
+  const config = loadConfig(dir);
+  assert.deepEqual(config.errors, []);
+  assert.equal(config.baseline, '.shared-baseline.json');
+  assert.equal(config.maxScore, 20);
+  assert.equal(config.failOn, 'high');
+  assert.deepEqual(config.rules, { 'em-dash': 'on', buzzword: 'off' });
+  assert.deepEqual(config.ignore, ['common/**', 'a/**', 'common/**', 'b/**', 'local/**']);
+  assert.deepEqual(config.warnings, ['unknown key "unknownShared" in configs/shared/common.json']);
+});
+
+test('extends keeps warnings from base files and names the file each warning comes from (#286)', (t) => {
+  const dir = dirWithConfig(t);
+  writeFileSync(join(dir, 'base.json'), JSON.stringify({
+    maxScore: 10,
+    bogus: 1,
+    rules: { 'no-such-rule': 'on' },
+  }));
+  writeFileSync(join(dir, '.slopcheckrc.json'), JSON.stringify({
+    extends: './base.json',
+    localBogus: 2,
+  }));
+
+  const config = loadConfig(dir);
+  assert.deepEqual(config.errors, []);
+  assert.equal(config.maxScore, 10);
+  assert.ok(config.warnings.some((w) => w.includes('unknown key "bogus" in base.json')));
+  assert.ok(config.warnings.some((w) => w.includes('unknown rule "no-such-rule" in base.json')));
+  assert.ok(config.warnings.some((w) => w.includes('unknown key "localBogus" in .slopcheckrc.json')));
+});
+
+test('extends reports missing, broken, invalid, out-of-repo, and looping configs as errors (#286)', (t) => {
+  const missingDir = dirWithConfig(t, JSON.stringify({ extends: './nope.json' }));
+  const missing = loadConfig(missingDir);
+  assert.equal(missing.errors.length, 1);
+  assert.match(missing.errors[0], /could not read nope\.json/);
+
+  const brokenDir = dirWithConfig(t, JSON.stringify({ extends: './bad.json' }));
+  writeFileSync(join(brokenDir, 'bad.json'), '{not json');
+  const broken = loadConfig(brokenDir);
+  assert.equal(broken.errors.length, 1);
+  assert.match(broken.errors[0], /could not read bad\.json/);
+
+  const invalidTypeDir = dirWithConfig(t, JSON.stringify({ extends: 42 }));
+  assert.match(loadConfig(invalidTypeDir).errors[0], /"extends" in \.slopcheckrc\.json/);
+
+  const emptyStringDir = dirWithConfig(t, JSON.stringify({ extends: '' }));
+  assert.match(loadConfig(emptyStringDir).errors[0], /"extends" in \.slopcheckrc\.json/);
+
+  const badListDir = dirWithConfig(t, JSON.stringify({ extends: ['./base.json', ''] }));
+  assert.match(loadConfig(badListDir).errors[0], /"extends" in \.slopcheckrc\.json/);
+
+  const escapeDir = dirWithConfig(t, JSON.stringify({ extends: '../outside.json' }));
+  assert.match(loadConfig(escapeDir).errors[0], /must stay inside the repository/);
+
+  const absDir = dirWithConfig(t, JSON.stringify({ extends: '/etc/passwd' }));
+  assert.match(loadConfig(absDir).errors[0], /must stay inside the repository/);
+
+  const selfLoopDir = dirWithConfig(t, JSON.stringify({ extends: './.slopcheckrc.json' }));
+  const selfLoop = loadConfig(selfLoopDir);
+  assert.equal(selfLoop.errors.length, 1);
+  assert.match(selfLoop.errors[0], /loop.*\.slopcheckrc\.json -> \.slopcheckrc\.json/);
+
+  const loopDir = dirWithConfig(t, JSON.stringify({ extends: './a.json' }));
+  writeFileSync(join(loopDir, 'a.json'), JSON.stringify({ extends: './b.json' }));
+  writeFileSync(join(loopDir, 'b.json'), JSON.stringify({ extends: './a.json' }));
+  const loop = loadConfig(loopDir);
+  assert.equal(loop.errors.length, 1);
+  assert.match(loop.errors[0], /loop.*a\.json -> b\.json -> a\.json/);
+});
+
+test('extends rejects a symlink pointing outside the repository (#286)', (t) => {
+  const outside = makeTempDir(t, 'slop-check-outside-');
+  const outsideFile = join(outside, 'secret.json');
+  writeFileSync(outsideFile, JSON.stringify({ maxScore: 5 }));
+  const dir = dirWithConfig(t, JSON.stringify({ extends: './link.json' }));
+  try {
+    symlinkSync(outsideFile, join(dir, 'link.json'));
+  } catch (error) {
+    if (error.code === 'EPERM' || error.code === 'EACCES') {
+      t.skip('symlinks require elevated permissions on this host');
+      return;
+    }
+    throw error;
+  }
+  const config = loadConfig(dir);
+  assert.equal(config.errors.length, 1);
+  assert.match(config.errors[0], /must stay inside the repository/);
 });

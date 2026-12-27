@@ -1,13 +1,13 @@
 // Reads the optional .slopcheckrc.json and decides which files and rules are used.
 
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { isBaselinePath } from './baseline.js';
 import { RULES } from './rules.js';
 
 export const CONFIG_FILE = '.slopcheckrc.json';
 
-export const KNOWN_KEYS = ['rules', 'ignore', 'overrides', 'maxScore', 'failOn', 'baseline'];
+export const KNOWN_KEYS = ['extends', 'rules', 'ignore', 'overrides', 'maxScore', 'failOn', 'baseline'];
 // Allowed so a config can point at schema/slopcheckrc.schema.json for editor completion.
 export const ALLOWED_KEYS = ['$schema'];
 const OVERRIDE_KEYS = ['files', 'rules'];
@@ -267,18 +267,79 @@ function defaultConfig() {
   return { rules: {}, ignore: [], overrides: [], maxScore: null, failOn: null, warnings: [], errors: [] };
 }
 
-export function loadConfig(rootDir) {
-  const path = join(rootDir, CONFIG_FILE);
-  return existsSync(path) ? loadConfigFile(path, CONFIG_FILE) : defaultConfig();
+function isWithinRoot(rootPath, targetPath) {
+  const rel = relative(rootPath, targetPath);
+  return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
 
-// Reads one config file. A missing file is an error here, since the caller asked for it by
-// name. `name` is what errors and warnings call the file.
-export function loadConfigFile(path, name) {
+function displayConfigName(rootPath, targetPath, fallback) {
+  const rel = relative(rootPath, targetPath).split(sep).join('/');
+  return rel || fallback;
+}
+
+function pushUnique(list, items) {
+  for (const item of items) {
+    if (!list.includes(item)) {
+      list.push(item);
+    }
+  }
+}
+
+function readExtendsList(rawExtends, name, errors) {
+  if (rawExtends === undefined) {
+    return [];
+  }
+  if (typeof rawExtends === 'string') {
+    if (rawExtends.trim() === '') {
+      errors.push(`"extends" in ${name} must be a relative path or list of paths inside the repository`);
+      return [];
+    }
+    return [rawExtends];
+  }
+  if (Array.isArray(rawExtends) && rawExtends.every((item) => typeof item === 'string' && item.trim() !== '')) {
+    return rawExtends;
+  }
+  errors.push(`"extends" in ${name} must be a relative path or list of paths inside the repository`);
+  return [];
+}
+
+function mergeConfigs(configs) {
+  const merged = defaultConfig();
+  for (const part of configs) {
+    merged.rules = { ...merged.rules, ...part.rules };
+    merged.ignore.push(...part.ignore);
+    merged.overrides.push(...part.overrides);
+    if (part.maxScore !== null) {
+      merged.maxScore = part.maxScore;
+    }
+    if (part.failOn !== null) {
+      merged.failOn = part.failOn;
+    }
+    if (part.baseline !== undefined) {
+      merged.baseline = part.baseline;
+    }
+    pushUnique(merged.warnings, part.warnings);
+    pushUnique(merged.errors, part.errors);
+  }
+  return merged;
+}
+
+export function loadConfig(rootDir) {
+  const path = join(rootDir, CONFIG_FILE);
+  return existsSync(path) ? loadConfigFile(path, CONFIG_FILE, rootDir) : defaultConfig();
+}
+
+// Reads one config file and any base files it extends. A missing file is an error here,
+// since the caller asked for it by name. `name` is what errors and warnings call the file.
+export function loadConfigFile(path, name, rootDir, stack = []) {
   const config = defaultConfig();
+  const resolvedFile = resolve(path);
+  const boundary = rootDir ? resolve(rootDir) : dirname(resolvedFile);
+  const realBoundary = existsSync(boundary) ? realpathSync(boundary) : boundary;
+
   let raw;
   try {
-    const content = readFileSync(path, 'utf8');
+    const content = readFileSync(resolvedFile, 'utf8');
     raw = JSON.parse(content.replace(/^\uFEFF/, ''));
   } catch (error) {
     config.errors.push(`could not read ${name}: ${error.message}`);
@@ -342,7 +403,51 @@ export function loadConfigFile(path, name) {
     }
   }
 
-  return config;
+  const extendPaths = readExtendsList(raw.extends, name, config.errors);
+  if (extendPaths.length === 0) {
+    return config;
+  }
+
+  const currentRealPath = realpathSync(resolvedFile);
+  const nextStack = [...stack, { realPath: currentRealPath, name }];
+  const baseConfigs = [];
+
+  for (const entry of extendPaths) {
+    if (isAbsolute(entry) || /^[a-zA-Z]:/.test(entry)) {
+      config.errors.push(`"extends" path "${entry}" in ${name} must stay inside the repository`);
+      continue;
+    }
+    const candidate = resolve(dirname(resolvedFile), entry);
+    if (!isWithinRoot(boundary, candidate)) {
+      config.errors.push(`"extends" path "${entry}" in ${name} must stay inside the repository`);
+      continue;
+    }
+    const candidateName = displayConfigName(boundary, candidate, entry);
+    let realCandidate;
+    try {
+      realCandidate = realpathSync(candidate);
+    } catch (error) {
+      config.errors.push(`could not read ${candidateName}: ${error.message}`);
+      continue;
+    }
+    if (!isWithinRoot(realBoundary, realCandidate)) {
+      config.errors.push(`"extends" path "${entry}" in ${name} must stay inside the repository`);
+      continue;
+    }
+    if (!statSync(realCandidate).isFile()) {
+      config.errors.push(`could not read ${candidateName}: not a file`);
+      continue;
+    }
+    const loopIndex = nextStack.findIndex((item) => item.realPath === realCandidate);
+    if (loopIndex !== -1) {
+      const chain = [...nextStack.slice(loopIndex).map((item) => item.name), candidateName].join(' -> ');
+      config.errors.push(`config extends loop: ${chain}`);
+      continue;
+    }
+    baseConfigs.push(loadConfigFile(realCandidate, candidateName, realBoundary, nextStack));
+  }
+
+  return mergeConfigs([...baseConfigs, config]);
 }
 
 export function enabledRules(config, path) {

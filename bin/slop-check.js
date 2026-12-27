@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { CONFIG_FILE, enabledRules, loadConfig, loadConfigFile } from '../src/config.js';
 import { findRepoRoot, parseRange, SlopCheckError } from '../src/git.js';
@@ -117,7 +117,16 @@ function loadNamedConfig(file) {
   if (file === '') {
     throw new SlopCheckError('--config needs a config file');
   }
-  return loadConfigFile(resolve(process.cwd(), file), file);
+  const filePath = resolve(process.cwd(), file);
+  let repoRoot;
+  try {
+    repoRoot = findRepoRoot(process.cwd());
+  } catch {
+    return loadConfigFile(filePath, file);
+  }
+  const rel = relative(repoRoot, filePath);
+  const insideRepo = rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+  return insideRepo ? loadConfigFile(filePath, file, repoRoot) : loadConfigFile(filePath, file);
 }
 
 function printConfigProblems(config) {
