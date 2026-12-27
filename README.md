@@ -323,7 +323,7 @@ To share settings between config files in a repository, add `"extends": "./base.
 `"extends": ["./base.json", "./strict.json"]` (newer than v1.9.0). Paths are read relative to the config file and must
 stay inside the repository. Later base files win over earlier ones, and the local file wins key by key. `rules` merge
 rule by rule, and `ignore` and `overrides` lists are joined. Warnings name the file they come from. A missing or
-broken base file, a path outside the repository, or a loop exits `2`.
+broken base file, a path outside the repository, a loop, or more than 100 base files exits `2`.
 
 To use other settings for one run, name another file: `slop-check --all --config ci/strict.json`. The path is
 read from the folder you run the command in. The file is read in place of the `.slopcheckrc.json` in the root, and

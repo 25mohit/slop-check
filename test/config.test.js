@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { matchGlob, loadConfig, loadConfigFile, enabledRules, isIgnored, KNOWN_KEYS, ALLOWED_KEYS } from '../src/config.js';
 import { RULES } from '../src/rules.js';
@@ -603,4 +603,27 @@ test('extends works when the config is named through a linked folder (#286)', (t
   const config = loadConfigFile(join(link, 'ci', 'strict.json'), 'strict.json', dir);
   assert.deepEqual(config.errors, []);
   assert.equal(config.maxScore, 10);
+});
+
+test('extends stops at more than 100 base files (#286)', (t) => {
+  const dir = dirWithConfig(t, JSON.stringify({ extends: './c1.json' }));
+  for (let i = 1; i <= 101; i += 1) {
+    writeFileSync(join(dir, `c${i}.json`), JSON.stringify(i === 100 ? {} : { extends: `./c${i + 1}.json` }));
+  }
+  assert.deepEqual(loadConfig(dir).errors, []);
+
+  writeFileSync(join(dir, 'c100.json'), JSON.stringify({ extends: './c101.json' }));
+  writeFileSync(join(dir, 'c101.json'), '{}');
+  assert.deepEqual(loadConfig(dir).errors, ['"extends" in c100.json brings in more than 100 base files']);
+});
+
+test('extends reports one loop, also when letter case is ignored on disk (#286)', (t) => {
+  const dir = dirWithConfig(t, JSON.stringify({ extends: './base.json' }));
+  writeFileSync(join(dir, 'base.json'), JSON.stringify({ extends: Array(1000).fill('./base.json') }));
+  assert.deepEqual(loadConfig(dir).errors, ['config extends loop: base.json -> base.json']);
+
+  if (existsSync(join(dir, 'BASE.json'))) {
+    writeFileSync(join(dir, 'base.json'), JSON.stringify({ extends: ['./BASE.json', './Base.json'] }));
+    assert.deepEqual(loadConfig(dir).errors, ['config extends loop: base.json -> Base.json']);
+  }
 });
