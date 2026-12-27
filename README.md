@@ -335,16 +335,18 @@ Add `slop-check-ignore-file` anywhere in a file to skip the whole file, or wrap 
 A next-line, file or block marker must start a line or follow a comment opener (`//`, `/*`, `*`, `#`, `--`, `<!--`), so prose that only names it does nothing, and `slop-check-ignore-startup` is not a marker. A longer string that holds a comment opener and then the marker still counts. Blocks do not nest: a second `-start` inside a block does nothing, and the first `-end` closes the block. A `-start` with no `-end` skips the rest of the file. The markers are read from the whole file, so a marker on an unchanged line counts; with `--stdin` only the diff's added lines are seen. When a file is skipped and nothing else is left to check, the report says how many files the marker skipped.
 
 A marker stays behind when the line it was for is fixed, and can hide a new finding one day. `slop-check --all --report-unused-ignores`
-lists every marker that hides no finding, and in a list of rule ids the ids that hide none:
+lists every marker that hides no finding, and in a list of rule ids the ids that hide none. It prints the list with `--quiet` too:
 
 ```text
 Unused slop-check-ignore markers and rule ids:
   src/u.js:2  slop-check-ignore-next-line empty-catch
 ```
 
+You can delete every marker on the list without a new finding. When two markers hide the same finding, neither is on it,
+and markers that share a line are on it only when all of them can go.
 The list does not change the score or the exit code, and `--json` has it in `unusedIgnores`. An id of a rule that is off is left
 out. A plain `slop-check-ignore` in the middle of a sentence is left out too, since it may be prose that names the marker. The
-flag needs `--all`: a diff shows only some of the lines, so it cannot tell.
+flag needs `--all`: a diff shows only some of the lines, so it cannot tell. Newer than v1.8.0.
 
 ## Check only new findings in an existing codebase
 

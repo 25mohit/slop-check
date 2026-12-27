@@ -75,7 +75,8 @@ const IGNORE_NEXT_LINE_PATTERN = markerPattern('next-line');
 // A line marker works anywhere on its line, also in prose that names it. Only one that is written
 // like the others is reported as unused.
 const IGNORE_LINE_PATTERN = new RegExp(`${COMMENT_OPENER}${IGNORE_MARKER}(?![\\w-])`);
-const MARKER_COMMENT = new RegExp(`${COMMENT_OPENER}${IGNORE_MARKER}(?:-(?:file|start|end|next-line))?(?![\\w-]).*?(?:\\*/|--!?>|$)`, 'g');
+const MARKER_COMMENT = new RegExp(`(?:\\/\\*+[ \\t]*|${COMMENT_OPENER})${IGNORE_MARKER}(?:-(?:file|start|end|next-line))?(?![\\w-]).*?(?:\\*/|--!?>|$)`, 'g');
+const BLOCK_COMMENTS = [['/*', '*/'], ['<!--', '-->'], ['--[[', ']]'], ['{-', '-}']];
 // A start and an end word on one line open no block, even when the end has no opener of its own.
 const IGNORE_END_WORD = new RegExp(`${IGNORE_MARKER}-end(?![\\w-])`);
 
@@ -141,29 +142,84 @@ function findNextLineIgnored(lines) {
   return ignored;
 }
 
-// Every marker in the lines with its line, name, rules and the lines it covers. `hidesOwnLine` is
-// true for the file and start markers, which skip everything on the line they are written on.
+// Every marker in the lines with its line, name, rules and the numbers of the lines it covers. A file
+// marker has no `covers`, since it covers them all. `hidesOwnLine` is true for the file and start
+// markers, which skip everything on the line they are written on.
 function listMarkers(lines) {
   const markers = [];
-  const blocks = findIgnoredBlocks(lines);
+  const blockLines = new Map();
+  for (const [line, block] of findIgnoredBlocks(lines)) {
+    if (!blockLines.has(block.start)) blockLines.set(block.start, []);
+    blockLines.get(block.start).push(line);
+  }
   for (const { number, text } of lines) {
-    const add = (name, rules, covers, options) => {
-      if (rules) markers.push({ line: number, name: `${IGNORE_MARKER}${name}`, rules, covers, ...options });
+    const add = (name, rules, options) => {
+      if (rules) markers.push({ line: number, name: `${IGNORE_MARKER}${name}`, rules, ...options });
     };
-    add('-file', readMarker(IGNORE_FILE_PATTERN, text), () => true, { wholeFile: true, hidesOwnLine: true });
+    add('-file', readMarker(IGNORE_FILE_PATTERN, text), { hidesOwnLine: true });
     if (!IGNORE_END_WORD.test(text)) {
-      add('-start', readMarker(IGNORE_START_PATTERN, text), (line) => blocks.get(line)?.start === number, { hidesOwnLine: true });
+      add('-start', readMarker(IGNORE_START_PATTERN, text), { covers: blockLines.get(number) || [], hidesOwnLine: true });
     }
-    add('-next-line', readMarker(IGNORE_NEXT_LINE_PATTERN, text), (line) => line === number + 1);
+    add('-next-line', readMarker(IGNORE_NEXT_LINE_PATTERN, text), { covers: [number + 1] });
     if (IGNORE_LINE_PATTERN.test(text)) {
-      add('', ignoredRulesFor(text), (line) => line === number);
+      add('', ignoredRulesFor(text), { covers: [number] });
     }
   }
   return markers;
 }
 
-function withoutMarkers(part) {
-  return { ...part, lines: part.lines.map((line) => ({ ...line, text: line.text.replace(MARKER_COMMENT, '') })) };
+// Cuts the marker comments out of a line. When a block comment goes on above or below the line, its
+// opener or closer stays, or the code next to it would be read as a comment.
+function cutMarkers(text) {
+  return text.replace(MARKER_COMMENT, (comment) => {
+    const block = BLOCK_COMMENTS.find(([open]) => comment.startsWith(open));
+    if (block) {
+      const [open, close] = block;
+      const end = comment.indexOf(close, open.length);
+      return end === -1 ? open : comment.slice(end + close.length);
+    }
+    const closed = BLOCK_COMMENTS.find(([, close]) => comment.includes(close));
+    return closed ? closed[1] : '';
+  });
+}
+
+// The findings of a file, or of the cells of a notebook, as a report shows them once the markers on
+// some lines are deleted. `isDeleted(part, line)` picks those lines. A line that held only a marker
+// goes away as a whole, and each finding keeps the line number it has in the file as it is.
+function findingsAfterDeleting(parts, enabled, isDeleted) {
+  const copies = parts.map((part) => {
+    const lines = [];
+    const numbers = [];
+    for (const line of part.lines) {
+      const text = isDeleted(part, line.number) ? cutMarkers(line.text) : line.text;
+      if (text !== line.text && text.trim() === '') continue;
+      numbers.push(line.number);
+      lines.push({ ...line, number: numbers.length, text });
+    }
+    return { part, lines, numbers };
+  });
+  const ignored = ignoredRulesForFile(copies.flatMap((copy) => copy.lines));
+  if (ignored === 'all') {
+    return [];
+  }
+  const rules = ignored ? new Set([...enabled].filter((id) => !ignored.has(id))) : enabled;
+  return copies.flatMap(({ part, lines, numbers }) => checkFile({ ...part, lines }, rules)
+    .map(({ rule, line }) => ({ part, rule, line: numbers[line - 1] })));
+}
+
+// The rules with a finding on each line of a part when no marker is read. Some rules skip a line that
+// ends in a comment, such as a `debugger;` with a marker behind it, so the lines are checked as
+// written and with the markers cut out.
+function rulesByLine(part, enabled) {
+  const byLine = new Map();
+  const cut = { ...part, lines: part.lines.map((line) => ({ ...line, text: cutMarkers(line.text) })) };
+  for (const version of [part, cut]) {
+    for (const { rule, line } of checkFile({ ...version, skipMarkers: true }, enabled)) {
+      if (!byLine.has(line)) byLine.set(line, new Set());
+      byLine.get(line).add(rule);
+    }
+  }
+  return byLine;
 }
 
 // The markers that hide no finding, and for a marker with rule ids the ids that hide none. `parts`
@@ -175,24 +231,75 @@ export function findUnusedIgnores(parts, enabled) {
   if (markers.length === 0) {
     return [];
   }
-  // Some rules skip a line that ends in a comment, such as a `debugger;` with a marker behind it, so
-  // its finding shows only once the marker is gone. The lines are checked as written and without markers.
-  const findings = parts.flatMap((part) => [part, withoutMarkers(part)].flatMap((version) => (
-    checkFile({ ...version, skipMarkers: true }, enabled).map(({ rule, line }) => ({ rule, line, part }))
-  )));
-  const unused = [];
-  for (const { part, line, name, rules, covers, wholeFile, hidesOwnLine } of markers) {
-    if (hidesOwnLine && findings.some((finding) => finding.part === part && finding.line === line)) {
+  const found = new Map(parts.map((part) => [part, rulesByLine(part, enabled)]));
+  const foundAnywhere = new Set([...found.values()].flatMap((byLine) => [...byLine.values()].flatMap((rules) => [...rules])));
+  const unused = new Set();
+  for (const marker of markers) {
+    const byLine = found.get(marker.part);
+    if (marker.hidesOwnLine && byLine.has(marker.line)) {
       continue;
     }
-    const covered = findings.filter((finding) => wholeFile || (finding.part === part && covers(finding.line)));
-    const hidden = new Set(covered.map((finding) => finding.rule));
-    const idle = rules === 'all' ? [] : [...rules].filter((id) => enabled.has(id) && !hidden.has(id));
-    if (rules === 'all' ? hidden.size === 0 : idle.length > 0) {
-      unused.push({ ...(part.cell && { cell: part.cell }), line, marker: name, rules: idle });
+    const hidden = marker.covers ? new Set(marker.covers.flatMap((line) => [...(byLine.get(line) || [])])) : foundAnywhere;
+    marker.idle = marker.rules === 'all' ? [] : [...marker.rules].filter((id) => enabled.has(id) && !hidden.has(id));
+    if (marker.rules === 'all' ? hidden.size === 0 : marker.idle.length > 0) {
+      unused.add(marker);
     }
   }
-  return unused;
+  // Markers that share a line are listed only when all of them can go, so a line is deleted or stays.
+  const canGo = (marker) => unused.has(marker) && (marker.rules === 'all' || marker.idle.length === marker.rules.size);
+  for (const part of parts) {
+    const sameLine = new Map();
+    for (const marker of markers.filter((other) => other.part === part)) {
+      sameLine.set(marker.line, [...(sameLine.get(marker.line) || []), marker]);
+    }
+    for (const group of sameLine.values()) {
+      if (group.length > 1 && !group.every(canGo)) group.forEach((marker) => unused.delete(marker));
+    }
+  }
+  keepNeededComments(parts, enabled, markers, unused);
+  return [...unused].map(({ part, line, name, idle }) => ({ ...(part.cell && { cell: part.cell }), line, marker: name, rules: idle }));
+}
+
+// A marker is also a comment, and a comment can be what makes the code next to it fine, as in an empty
+// `catch`. So the unused markers are deleted in a copy, and a marker is taken off the list when a
+// finding shows up next to it. In the end, deleting every marker on the list adds no finding.
+function keepNeededComments(parts, enabled, markers, unused) {
+  const key = ({ rule, line }) => `${rule}:${line}`;
+  const before = new Map(parts.map((part) => [part, new Set()]));
+  for (const finding of findingsAfterDeleting(parts, enabled, () => false)) {
+    before.get(finding.part).add(key(finding));
+  }
+  for (;;) {
+    // A comment stays when one of its markers or ids is still needed.
+    const byLine = new Map(parts.map((part) => [part, new Map()]));
+    for (const marker of markers) {
+      const goes = unused.has(marker) && (marker.rules === 'all' || marker.idle.length === marker.rules.size);
+      const others = byLine.get(marker.part).get(marker.line) || { markers: [], goes: true };
+      byLine.get(marker.part).set(marker.line, { markers: [...others.markers, marker], goes: others.goes && goes });
+    }
+    const isDeleted = (part, line) => Boolean(byLine.get(part).get(line)?.goes);
+    const added = findingsAfterDeleting(parts, enabled, isDeleted).filter((finding) => !before.get(finding.part).has(key(finding)));
+    if (added.length === 0) {
+      return;
+    }
+    const size = unused.size;
+    for (const { part, line } of added) {
+      // The closest marker first, and the one below before the one above, since most rules that care
+      // about a comment look down. If it was the other one, the next round finds it.
+      for (let distance = 0; distance <= LOOKAHEAD_LINES; distance += 1) {
+        const at = [line + distance, line - distance].find((number) => isDeleted(part, number));
+        if (at !== undefined) {
+          byLine.get(part).get(at).markers.forEach((marker) => unused.delete(marker));
+          break;
+        }
+      }
+    }
+    // No marker is close enough to be the reason, so none of them is known to be safe to delete.
+    if (unused.size === size) {
+      unused.clear();
+      return;
+    }
+  }
 }
 
 const DOC_BLOCK_AFTER_CODE = /(?:^|[;{}),])\s*\/\*[*!]/;
