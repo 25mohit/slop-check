@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- The Action has the outputs `high`, `medium` and `low`, the number of findings of each level, and
+  `passed`, which is `false` when `max-score` or `fail-on` failed the run
+  ([#429](https://github.com/tisankanj/slop-check/pull/429), [@ff66ccff](https://github.com/ff66ccff)).
 - `--init` creates a starter `.slopcheckrc.json` in the repository root. It never replaces an
   existing file ([#428](https://github.com/tisankanj/slop-check/pull/428), [@anaydev29](https://github.com/anaydev29)).
 - Branch mode checks Jupyter notebooks (`.ipynb`): the code cells whose source changed since the
