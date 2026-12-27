@@ -73,7 +73,7 @@ then run `slop-check`.
 
 ```bash
 npx @tisankan/slop-check --all       # every tracked file
-npx @tisankan/slop-check --staged --quiet # staged changes, for a git hook
+npx @tisankan/slop-check --staged    # staged changes, for a git hook
 npx @tisankan/slop-check develop     # compare with another base
 npx @tisankan/slop-check main..feat  # check a commit range without checking out feat
 ```
@@ -375,7 +375,7 @@ Save this as `.git/hooks/pre-commit`:
 
 ```sh
 #!/bin/sh
-npx --yes @tisankan/slop-check --staged --quiet --max-score 30
+npx --yes @tisankan/slop-check --staged --max-score 30
 ```
 
 Make the hook executable from the repository root:
@@ -388,7 +388,7 @@ To check commit messages too, save this as `.git/hooks/commit-msg`:
 
 ```sh
 #!/bin/sh
-npx --yes @tisankan/slop-check --commit-msg "$1" --quiet --max-score 0
+npx --yes @tisankan/slop-check --commit-msg "$1" --max-score 0
 ```
 
 ```bash
@@ -400,6 +400,9 @@ The commit-msg hook should print its findings
 and refuse the commit. The pre-commit hook likewise refuses a commit when
 the staged diff exceeds its score limit.
 
+Each clean commit prints a short report. To keep it silent, add `--quiet` to both hooks (newer than v1.8.0;
+older versions stop with exit `2`, which blocks the commit).
+
 ## pre-commit framework
 
 To use slop-check with the [pre-commit](https://pre-commit.com) framework, add this to `.pre-commit-config.yaml`:
@@ -410,7 +413,7 @@ repos:
     rev: v1.8.0
     hooks:
       - id: slop-check
-        args: [--quiet, --max-score, '30']
+        args: [--max-score, '30']
 ```
 
 To check commit messages too, add the `slop-check-commit-msg` hook under `hooks`. It needs
@@ -418,7 +421,7 @@ To check commit messages too, add the `slop-check-commit-msg` hook under `hooks`
 
 ```yaml
       - id: slop-check-commit-msg
-        args: [--quiet, --max-score, '0']
+        args: [--max-score, '0']
 ```
 
 Run `pre-commit install --hook-type commit-msg` so pre-commit also runs the
@@ -431,9 +434,6 @@ With these arguments, each hook blocks the commit when the score exceeds its lim
 score limit in the hook arguments or project configuration, it only reports findings,
 and because the hook then always exits 0, pre-commit hides its output. To see the
 findings without a score limit, set `verbose: true` on the hook:
-
-The examples use `--quiet` so a clean hook prints nothing. Findings still print, and warnings
-and errors remain visible on stderr.
 
 ```yaml
 repos:
@@ -555,7 +555,7 @@ slop-check <A>..<B>        check the commits from the merge base of A and B up t
   --update-baseline <file> with --all, save the current findings as a baseline
   --no-untracked           skip untracked files in branch mode
   --stdin                  read a unified diff from standard input
-  --quiet                  print nothing when no findings are found
+  --quiet                  print nothing when there are no findings
   --json                   print JSON instead of text
   --badge                  print a README badge for this score
   --format <name>          print a report in gitlab, github, sarif or markdown format
@@ -591,8 +591,8 @@ folders. `*` and `**` work as in `ignore` (`--path 'packages/*/src'`). That give
 monorepo its own score and its own `--max-score`. When the paths select no file to check, for example a
 package the branch did not touch, slop-check says so on stderr and exits `0`.
 
-`--quiet` suppresses the report when a run has no findings. Findings print as usual, and warnings and errors
-remain on stderr. It cannot be combined with `--json`, `--badge` or `--format`.
+`--quiet` prints nothing when a run has no findings, for example in a Git hook. Findings print as usual, and
+warnings and errors stay on stderr. It cannot be combined with `--json`, `--badge` or `--format`.
 
 `--fail-on <level>` (or `failOn` in the config) fails the run when any finding
 is at or above `high`, `medium` or `low`, whatever the score. A large pull
