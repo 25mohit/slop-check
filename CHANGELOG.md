@@ -5,6 +5,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Added
+
+- `--stats` groups findings by rule and lists the ten files with the most points.
+  With `--json` it adds `stats` alongside the full list of findings.
+
 ## [1.9.0] - 2026-12-27
 
 ### Added

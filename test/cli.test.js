@@ -32,8 +32,35 @@ test('--version prints the package version', () => {
 test('--help lists every flag', () => {
   const { stdout, code } = run(tmpdir(), ['--help']);
   assert.equal(code, 0);
-  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--report-unused-ignores', '--stdin', '--commit-msg', '--quiet', '--json', '--badge', '--format', '--max-score', '--fail-on', '--exit-zero', '--config', '--ignore', '--list-rules', '--init', '--explain', '--no-color', '--help', '--version']) {
+  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--report-unused-ignores', '--stdin', '--commit-msg', '--quiet', '--stats', '--json', '--badge', '--format', '--max-score', '--fail-on', '--exit-zero', '--config', '--ignore', '--list-rules', '--init', '--explain', '--no-color', '--help', '--version']) {
     assert.ok(stdout.includes(flag), flag);
+  }
+});
+
+test('--all --stats replaces the details and keeps the score, counts and gates', (t) => {
+  const dir = makeDirtyBranch(t);
+  const args = ['--all', '--max-score', '0', '--fail-on', 'high'];
+  const plain = run(dir, args);
+  const summary = run(dir, [...args, '--stats']);
+  assert.equal(summary.code, 1);
+  assert.equal(summary.stderr, plain.stderr);
+  assert.match(summary.stdout, /^empty-catch +1 +1$/m);
+  assert.match(summary.stdout, /^b\.js +1 +5$/m);
+  assert.equal(summary.stdout.split('Slop score:')[1], plain.stdout.split('Slop score:')[1]);
+
+  const json = run(dir, [...args, '--stats', '--json', '--exit-zero']);
+  assert.equal(json.code, 0);
+  const { stats, ...report } = JSON.parse(json.stdout);
+  assert.equal(report.passed, false);
+  assert.deepEqual(report, JSON.parse(run(dir, [...args, '--json']).stdout));
+  assert.deepEqual(stats.files, [{ file: 'b.js', findings: 1, points: 5 }]);
+});
+
+test('--stats rejects output formats without a stats report', () => {
+  for (const args of [['--badge'], ['--format', 'github']]) {
+    const result = run(tmpdir(), ['--stats', ...args]);
+    assert.equal(result.code, 2);
+    assert.match(result.stderr, /--stats cannot be combined/);
   }
 });
 
