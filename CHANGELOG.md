@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `--report-unused-ignores`, with `--all`, lists the `slop-check-ignore` markers and rule ids that hide
+  no finding. The list does not change the score or the exit code
+  ([#433](https://github.com/tisankanj/slop-check/pull/433), [@Amaann190](https://github.com/Amaann190)).
 - `--config <file>` reads that config file in place of the `.slopcheckrc.json` in the repository root,
   also with `--list-rules`. A missing file exits 2
   ([#432](https://github.com/tisankanj/slop-check/pull/432), [@Amaann190](https://github.com/Amaann190)).
