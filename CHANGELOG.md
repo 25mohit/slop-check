@@ -18,6 +18,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   paths outside the repository, and loops exit 2
   ([#440](https://github.com/tisankanj/slop-check/pull/440), [@monchorox](https://github.com/monchorox)).
 
+### Fixed
+
+- When a positional argument is an existing path rather than a Git base, errors suggest
+  the repeatable `--path` option while retaining exit code 2 and revision behavior.
+
 ## [1.9.0] - 2026-12-27
 
 ### Added
