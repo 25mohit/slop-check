@@ -145,7 +145,7 @@ on the [GitHub Marketplace](https://github.com/marketplace/actions/slop-check).
 
 Outputs: `score`, `findings` (the number of findings), `label` (for example
 `Mostly human`) and, when `sarif-file` is set, `sarif-file` (the absolute path of the report).
-Newer than v1.8.0: `high`, `medium` and `low` (the number of findings of each level) and `passed`
+Since v1.9.0: `high`, `medium` and `low` (the number of findings of each level) and `passed`
 (`true` or `false`, after `max-score` and `fail-on`). Give the step an `id`, such as `id: slop`, to
 read them in later steps as `${{ steps.slop.outputs.score }}`. A later step runs after a failed check only
 with a condition such as `if: always() && steps.slop.outputs.high > 0`. After a usage or Git error the outputs
@@ -286,7 +286,7 @@ Run `slop-check --init` to create a starter file in the repository root. It neve
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/tisankanj/slop-check/v1.8.0/schema/slopcheckrc.schema.json",
+  "$schema": "https://raw.githubusercontent.com/tisankanj/slop-check/v1.9.0/schema/slopcheckrc.schema.json",
   "rules": { "em-dash": "on", "restating-comment": "off" },
   "ignore": ["docs/legacy/**", "**/*.generated.ts"],
   "overrides": [
@@ -322,7 +322,7 @@ it to add more: `npx @tisankan/slop-check --ignore docs --ignore "**/*.generated
 To use other settings for one run, name another file: `slop-check --all --config ci/strict.json`. The path is
 read from the folder you run the command in. The file is read in place of the `.slopcheckrc.json` in the root, and
 the two are not merged. Its globs and its `baseline` path stay relative to the repository root. A missing file is a
-usage error. `--list-rules --config <file>` shows which rules the file turns on. Newer than v1.8.0.
+usage error. `--list-rules --config <file>` shows which rules the file turns on. Needs v1.9.0 or later.
 
 Files over 1 MiB are skipped in `--all` and untracked scans, and the report names how many.
 Dependencies, build output, lockfiles, minified files and generated code (`*.pb.go`, `*_pb2.py`, `*_pb2_grpc.py`, `*.g.dart`, `*.freezed.dart`, `*.pb.dart`, `*.pbenum.dart`, `*.pbgrpc.dart`, `*.pbjson.dart`) are skipped already.
@@ -346,7 +346,7 @@ You can delete every marker on the list without a new finding. When two markers 
 and markers that share a line are on it only when all of them can go.
 The list does not change the score or the exit code, and `--json` has it in `unusedIgnores`. An id of a rule that is off is left
 out. A plain `slop-check-ignore` in the middle of a sentence is left out too, since it may be prose that names the marker. The
-flag needs `--all`: a diff shows only some of the lines, so it cannot tell. Newer than v1.8.0.
+flag needs `--all`: a diff shows only some of the lines, so it cannot tell. Needs v1.9.0 or later.
 
 ## Check only new findings in an existing codebase
 
@@ -419,7 +419,7 @@ The commit-msg hook should print its findings
 and refuse the commit. The pre-commit hook likewise refuses a commit when
 the staged diff exceeds its score limit.
 
-Each clean commit prints a short report. To keep it silent, add `--quiet` to both hooks (newer than v1.8.0;
+Each clean commit prints a short report. To keep it silent, add `--quiet` to both hooks (needs v1.9.0 or later;
 older versions stop with exit `2`, which blocks the commit).
 
 ## pre-commit framework
@@ -429,7 +429,7 @@ To use slop-check with the [pre-commit](https://pre-commit.com) framework, add t
 ```yaml
 repos:
   - repo: https://github.com/tisankanj/slop-check
-    rev: v1.8.0
+    rev: v1.9.0
     hooks:
       - id: slop-check
         args: [--max-score, '30']
@@ -457,7 +457,7 @@ findings without a score limit, set `verbose: true` on the hook:
 ```yaml
 repos:
   - repo: https://github.com/tisankanj/slop-check
-    rev: v1.8.0
+    rev: v1.9.0
     hooks:
       - id: slop-check
         verbose: true
@@ -646,7 +646,7 @@ in a step of its own:
 
 High findings are errors, medium ones warnings and low ones notices. GitHub shows only a few per step, so it prints
 at most 8 high, 10 medium and 10 low ones, and one line says how many were left out. Findings in commit messages and
-notebooks have no line in a file, so they are not in this output. With no file findings it prints nothing. Newer than v1.8.0.
+notebooks have no line in a file, so they are not in this output. With no file findings it prints nothing. Needs v1.9.0 or later.
 
 ## GitLab Code Quality report
 
