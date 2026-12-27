@@ -144,9 +144,12 @@ on the [GitHub Marketplace](https://github.com/marketplace/actions/slop-check).
 | `github-token` | `github.token` | Token used for the comment. |
 
 Outputs: `score`, `findings` (the number of findings), `label` (for example
-`Mostly human`) and, when `sarif-file` is set, `sarif-file` (the absolute path of the report). Give the step an `id`, such as `id: slop`, to read them in later
-steps as `${{ steps.slop.outputs.score }}`. Pull requests from forks get a
-read-only token, so they get the job summary but no comment.
+`Mostly human`) and, when `sarif-file` is set, `sarif-file` (the absolute path of the report).
+Newer than v1.8.0: `high`, `medium` and `low` (the number of findings of each level) and `passed`
+(`true` or `false`, after `max-score` and `fail-on`). Give the step an `id`, such as `id: slop`, to
+read them in later steps as `${{ steps.slop.outputs.score }}`. A later step runs after a failed check only
+with a condition such as `if: always() && steps.slop.outputs.high > 0`. After a usage or Git error the outputs
+are empty. Pull requests from forks get a read-only token, so they get the job summary but no comment.
 
 On `push`, a branch other than the default branch is compared with its merge base with
 the default branch, so every push scores the whole branch, not only the new commits.
@@ -278,6 +281,8 @@ also why AI credit lines in commits are off by default: many teams require them.
 ## Config
 
 Optional `.slopcheckrc.json` in the repo root. Command line flags win over it. A broken config (bad JSON, a non-object, or an invalid `baseline`, `maxScore` or `failOn`) is a usage error: slop-check exits `2` instead of running with defaults. Unknown keys, unknown rule names, and a wrong type for `rules`, `ignore` or `overrides` only give a warning.
+
+Run `slop-check --init` to create a starter file in the repository root. It never replaces an existing one.
 
 ```json
 {
@@ -553,13 +558,14 @@ slop-check <A>..<B>        check the commits from the merge base of A and B up t
   --quiet                  print nothing when no findings are found
   --json                   print JSON instead of text
   --badge                  print a README badge for this score
-  --format <name>          print a report in gitlab, sarif or markdown format
+  --format <name>          print a report in gitlab, github, sarif or markdown format
   --max-score <n>          exit 1 if the score is above n
   --fail-on <level>        exit 1 if a finding is at or above high, medium or low
   --exit-zero              report failed limits but exit 0
   --ignore <glob>          skip paths matching glob (repeatable)
   --path <path>            check only this file or folder, or a glob (repeatable)
   --list-rules             print every rule with its weight and status (supports --json)
+  --init                   create a starter .slopcheckrc.json in the repository root
   --explain <rule>         explain a rule with examples
   --no-color               disable colour (also set by NO_COLOR)
                            Non-empty FORCE_COLOR enables colour in pipes
@@ -607,6 +613,19 @@ limits failed, `passed` stays `false` in JSON, and errors still exit 2.
 level (`"high"`, `"medium"`, `"low"` or `null`), and `passed` is `true` when the score does
 not exceed `maxScore` and no finding is at or above `failOn`. Each finding has `rule`, `weight`, `message`, and either `file`
 and `line` or `commit`.
+
+## GitHub Actions annotations
+
+`--format github` prints the same annotations as the [Action](#github-action-check-every-pull-request), for a workflow that runs slop-check
+in a step of its own:
+
+```yaml
+- run: npx @tisankan/slop-check origin/main --format github --fail-on high
+```
+
+High findings are errors, medium ones warnings and low ones notices. GitHub shows only a few per step, so it prints
+at most 8 high, 10 medium and 10 low ones, and one line says how many were left out. Findings in commit messages and
+notebooks have no line in a file, so they are not in this output. With no file findings it prints nothing. Newer than v1.8.0.
 
 ## GitLab Code Quality report
 

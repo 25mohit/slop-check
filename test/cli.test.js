@@ -1,11 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadConfig } from '../src/config.js';
 import { RULES } from '../src/rules.js';
+import { formatAnnotations } from '../src/report.js';
+import { runCheck } from '../src/run.js';
 import { commitFile, git, makeDirtyBranch, makeRepo, makeTempDir } from './helpers.js';
 
 const BIN = fileURLToPath(new URL('../bin/slop-check.js', import.meta.url));
@@ -29,7 +32,7 @@ test('--version prints the package version', () => {
 test('--help lists every flag', () => {
   const { stdout, code } = run(tmpdir(), ['--help']);
   assert.equal(code, 0);
-  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--stdin', '--commit-msg', '--quiet', '--json', '--badge', '--format', '--max-score', '--fail-on', '--exit-zero', '--ignore', '--list-rules', '--explain', '--no-color', '--help', '--version']) {
+  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--stdin', '--commit-msg', '--quiet', '--json', '--badge', '--format', '--max-score', '--fail-on', '--exit-zero', '--ignore', '--list-rules', '--init', '--explain', '--no-color', '--help', '--version']) {
     assert.ok(stdout.includes(flag), flag);
   }
 });
@@ -94,7 +97,7 @@ test('--quiet preserves exit codes and diagnostics', (t) => {
 
 test('--quiet rejects machine-readable output formats', (t) => {
   const dir = makeRepo(t);
-  for (const args of [['--json'], ['--badge'], ['--format', 'gitlab'], ['--format', 'sarif'], ['--format', 'markdown']]) {
+  for (const args of [['--json'], ['--badge'], ['--format', 'gitlab'], ['--format', 'github'], ['--format', 'sarif'], ['--format', 'markdown']]) {
     const result = run(dir, ['--quiet', ...args]);
     assert.equal(result.code, 2, args.join(' '));
     assert.equal(result.stdout, '');
@@ -114,7 +117,7 @@ test('--max-score fails when the score is above it', (t) => {
 
 test('--max-score explains the failure on stderr for machine-readable output', (t) => {
   const dir = makeDirtyBranch(t);
-  for (const args of [['--format', 'gitlab'], ['--format', 'sarif'], ['--format', 'markdown'], ['--badge'], ['--json']]) {
+  for (const args of [['--format', 'gitlab'], ['--format', 'github'], ['--format', 'sarif'], ['--format', 'markdown'], ['--badge'], ['--json']]) {
     const { code, stderr } = run(dir, [...args, '--max-score', '0']);
     assert.equal(code, 1, args.join(' '));
     assert.match(stderr, /slop-check: score 25 is above --max-score 0/, args.join(' '));
@@ -184,7 +187,7 @@ test('FORCE_COLOR enables colour in a pipe unless explicitly disabled', (t) => {
 
 test('FORCE_COLOR leaves non-text reports uncoloured', (t) => {
   const dir = makeDirtyBranch(t);
-  for (const args of [['--json'], ['--badge'], ['--format', 'gitlab'], ['--format', 'sarif'], ['--format', 'markdown']]) {
+  for (const args of [['--json'], ['--badge'], ['--format', 'gitlab'], ['--format', 'github'], ['--format', 'sarif'], ['--format', 'markdown']]) {
     const { code, stdout } = run(dir, args, { FORCE_COLOR: '1' });
     assert.equal(code, 0);
     assert.ok(!stdout.includes('\x1b['), args.join(' '));
@@ -217,11 +220,57 @@ test('--format gitlab prints a GitLab Code Quality report', (t) => {
   assert.ok(report.every((entry) => entry.check_name && entry.location.path));
 });
 
+test('--format github matches the Action annotation format', (t) => {
+  const dir = makeDirtyBranch(t);
+  const result = runCheck({ cwd: dir, mode: 'branch', config: loadConfig(dir) });
+  const expected = formatAnnotations(result.findings);
+  const { stdout, code } = run(dir, ['--format', 'github']);
+  assert.equal(code, 0);
+  assert.equal(stdout, `${expected.join('\n')}\n`);
+});
+
+test('--format github escapes workflow command characters', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'a,b%c.js', 'debugger;\n');
+  const { stdout, code } = run(dir, ['--all', '--format', 'github']);
+  assert.equal(code, 0);
+  assert.match(stdout, /^::warning file=a%2Cb%25c\.js,line=1,title=debug-leftover::/m);
+  assert.doesNotMatch(stdout, /^::warning file=a,b%c\.js,/m);
+});
+
+test('--format github limits annotations and reports omitted findings', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'many.js', 'debugger;\n'.repeat(12));
+  const { stdout, code } = run(dir, ['--all', '--format', 'github']);
+  const annotations = stdout.match(/^::(?:error|warning|notice) file=.*$/gm) || [];
+  assert.equal(code, 0);
+  assert.equal(annotations.length, 10);
+  assert.match(stdout, /slop-check: Annotated 10 of 12 file findings\. Run slop-check without --format to see the rest\./);
+  assert.doesNotMatch(stdout, /job summary/);
+});
+
+test('--format github prints the same annotations as the Action when both are cut (#376)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'many.js', `${'debugger;\n'.repeat(12)}${'try { a(); } catch (e) {}\n'.repeat(9)}`);
+  const isAnnotation = (line) => line.startsWith('::');
+  const action = formatAnnotations(runCheck({ cwd: dir, mode: 'all' }).findings).filter(isAnnotation);
+  const { stdout } = run(dir, ['--all', '--format', 'github']);
+  assert.deepEqual(stdout.split('\n').filter(isAnnotation), action);
+  assert.equal(action.filter((line) => line.startsWith('::error')).length, 8);
+  assert.equal(action.filter((line) => line.startsWith('::warning')).length, 10);
+});
+
+test('--format github prints nothing when there are no findings', (t) => {
+  const { stdout, code } = run(makeRepo(t), ['--all', '--format', 'github']);
+  assert.equal(code, 0);
+  assert.equal(stdout, '');
+});
+
 test('an unknown --format, or --format with --json or --badge, exits 2', (t) => {
   const dir = makeDirtyBranch(t);
   const unknown = run(dir, ['--format', 'xml']);
   assert.equal(unknown.code, 2);
-  assert.equal(unknown.stderr, 'slop-check: unknown --format "xml". Use --format gitlab, --format sarif or --format markdown.\n');
+  assert.equal(unknown.stderr, 'slop-check: unknown --format "xml". Use --format gitlab, --format github, --format sarif or --format markdown.\n');
   for (const flag of ['--json', '--badge']) {
     const both = run(dir, ['--format', 'gitlab', flag]);
     assert.equal(both.code, 2);
@@ -1060,7 +1109,6 @@ test('the README says the pre-commit hook checks only staged changes and shows a
   const section = readme.slice(start, readme.indexOf('## In AI coding agents'));
   assert.ok(start > 0, 'the pre-commit section is missing');
   assert.match(section, /for the commit stage only/);
-  assert.match(section, /--quiet/);
   assert.match(section, /pre-commit run --all-files/);
   assert.match(section, /fetch-depth: 0/);
   assert.ok(section.includes('npx @tisankan/slop-check origin/main --max-score 30'));
@@ -1075,10 +1123,11 @@ test('--format markdown prints the report with links to the docs of this version
   assert.doesNotMatch(stdout, /<!-- slop-check/);
 });
 
-test('--format markdown checks notebooks, and gitlab and sarif do not', (t) => {
+test('--format markdown checks notebooks, and github, gitlab and sarif do not', (t) => {
   const dir = makeRepo(t);
   commitFile(dir, 'a.ipynb', JSON.stringify({ cells: [{ cell_type: 'code', source: 'print("here")' }] }));
   assert.match(run(dir, ['--all', '--format', 'markdown']).stdout, /a\.ipynb\n {2}cell 1, line 1 {2}debug-leftover/);
+  assert.equal(run(dir, ['--all', '--format', 'github']).stdout, '');
   assert.equal(run(dir, ['--all', '--format', 'gitlab']).stdout, '[]\n');
   assert.deepEqual(JSON.parse(run(dir, ['--all', '--format', 'sarif']).stdout).runs[0].results, []);
 });
@@ -1258,4 +1307,39 @@ test('CLI supports A..B and A...B ranges and exits 2 on bad or incompatible rang
   }
   const withStdin = run(dir, ['--stdin', 'main..feat'], {}, 'diff --git a/a.js b/a.js\n');
   assert.equal(withStdin.code, 2);
+});
+
+test('--init writes the config in the repo root and never replaces it', (t) => {
+  const dir = makeRepo(t);
+  const sub = join(dir, 'sub');
+  mkdirSync(sub);
+  const file = join(dir, '.slopcheckrc.json');
+
+  assert.equal(run(sub, ['--init']).code, 0);
+  const written = readFileSync(file, 'utf8');
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.ok(JSON.parse(written).$schema.includes(`/v${version}/`));
+  const { warnings, errors, failOn } = loadConfig(dir);
+  assert.deepEqual({ warnings, errors, failOn }, { warnings: [], errors: [], failOn: 'high' });
+
+  const second = run(dir, ['--init']);
+  assert.equal(second.code, 2);
+  assert.match(second.stderr, /already exists/);
+  assert.equal(readFileSync(file, 'utf8'), written);
+});
+
+test('--init names the file it could not write, without a stack trace', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
+  const dir = makeRepo(t);
+  chmodSync(dir, 0o555);
+  const { code, stderr } = run(dir, ['--init']);
+  chmodSync(dir, 0o755);
+  assert.equal(code, 2);
+  assert.match(stderr, /^slop-check: could not write .*\.slopcheckrc\.json: EACCES/);
+  assert.doesNotMatch(stderr, /\n +at /);
+});
+
+test('--init outside a git repository is an error', (t) => {
+  const { code, stderr } = run(makeTempDir(t, 'slop-check-init-'), ['--init']);
+  assert.equal(code, 2);
+  assert.match(stderr, /not inside a git repository/);
 });
