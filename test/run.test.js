@@ -1242,7 +1242,7 @@ test('A..B and A...B check commits from the merge base up to B without reading t
       [['empty-catch', 'feat.js', false], ['buzzword', null, true]],
       ref,
     );
-    assert.match(formatText(result, { color: false }), new RegExp(`changes in ${ref.replace(/\./g, '\\.')}`));
+    assert.ok(formatText(result, { color: false }).includes(`changes in ${ref}`), ref);
   }
 
   const empty = runCheck({ cwd: dir, mode: 'branch', ref: 'main..main', untracked: true });
