@@ -46,20 +46,24 @@ function byFileThenLine(a, b) {
   return (a.cell ?? 0) - (b.cell ?? 0) || a.line - b.line;
 }
 
-export function countBySeverity(findings) {
-  let high = 0;
-  let medium = 0;
-  let low = 0;
+export function severityOf(finding) {
+  return finding.weight >= 5 ? 'high' : finding.weight >= 3 ? 'medium' : 'low';
+}
+
+export function countSeverities(findings) {
+  const counts = { high: 0, medium: 0, low: 0 };
   for (const finding of findings) {
-    if (finding.weight >= 5) {
-      high += 1;
-    } else if (finding.weight >= 3) {
-      medium += 1;
-    } else {
-      low += 1;
-    }
+    counts[severityOf(finding)] += 1;
   }
-  return `${high} high, ${medium} medium, ${low} low.`;
+  return counts;
+}
+
+function formatSeverityCounts(counts) {
+  return `${counts.high} high, ${counts.medium} medium, ${counts.low} low.`;
+}
+
+export function countBySeverity(findings) {
+  return formatSeverityCounts(countSeverities(findings));
 }
 
 function baselineNote(result) {

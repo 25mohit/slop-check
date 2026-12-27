@@ -144,7 +144,9 @@ on the [GitHub Marketplace](https://github.com/marketplace/actions/slop-check).
 | `github-token` | `github.token` | Token used for the comment. |
 
 Outputs: `score`, `findings` (the number of findings), `label` (for example
-`Mostly human`) and, when `sarif-file` is set, `sarif-file` (the absolute path of the report). Give the step an `id`, such as `id: slop`, to read them in later
+`Mostly human`), `high`, `medium`, `low`, and `passed` (whether the run passed
+the `max-score` and `fail-on` gates). When `sarif-file` is set, it also contains
+the absolute path of the report. Give the step an `id`, such as `id: slop`, to read them in later
 steps as `${{ steps.slop.outputs.score }}`. Pull requests from forks get a
 read-only token, so they get the job summary but no comment.
 
