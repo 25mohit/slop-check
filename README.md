@@ -319,7 +319,11 @@ matching entry wins over the top-level `rules`. Commit messages have no path, so
 On the command line, `--ignore <glob>` adds a pattern on top of this list. Repeat
 it to add more: `npx @tisankan/slop-check --ignore docs --ignore "**/*.generated.ts"`.
 
-To share settings between config files in a repository, add `"extends": "./base.json"` or a list such as `"extends": ["./base.json", "./strict.json"]`. Paths are read relative to the config file and must stay inside the repository. Later base files win over earlier ones, and the local file wins key by key; `rules` merge rule by rule, and `ignore` and `overrides` lists are joined. Warnings from base files are kept and name the file they came from. A missing or broken base file, a path outside the repository, or a loop exits `2`.
+To share settings between config files in a repository, add `"extends": "./base.json"` or a list such as
+`"extends": ["./base.json", "./strict.json"]` (newer than v1.9.0). Paths are read relative to the config file and must
+stay inside the repository. Later base files win over earlier ones, and the local file wins key by key. `rules` merge
+rule by rule, and `ignore` and `overrides` lists are joined. Warnings name the file they come from. A missing or
+broken base file, a path outside the repository, or a loop exits `2`.
 
 To use other settings for one run, name another file: `slop-check --all --config ci/strict.json`. The path is
 read from the folder you run the command in. The file is read in place of the `.slopcheckrc.json` in the root, and

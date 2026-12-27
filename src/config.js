@@ -272,19 +272,6 @@ function isWithinRoot(rootPath, targetPath) {
   return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
 
-function displayConfigName(rootPath, targetPath, fallback) {
-  const rel = relative(rootPath, targetPath).split(sep).join('/');
-  return rel || fallback;
-}
-
-function pushUnique(list, items) {
-  for (const item of items) {
-    if (!list.includes(item)) {
-      list.push(item);
-    }
-  }
-}
-
 function readExtendsList(rawExtends, name, errors) {
   if (rawExtends === undefined) {
     return [];
@@ -307,8 +294,8 @@ function mergeConfigs(configs) {
   const merged = defaultConfig();
   for (const part of configs) {
     merged.rules = { ...merged.rules, ...part.rules };
-    merged.ignore.push(...part.ignore);
-    merged.overrides.push(...part.overrides);
+    merged.ignore = merged.ignore.concat(part.ignore);
+    merged.overrides = merged.overrides.concat(part.overrides);
     if (part.maxScore !== null) {
       merged.maxScore = part.maxScore;
     }
@@ -318,8 +305,8 @@ function mergeConfigs(configs) {
     if (part.baseline !== undefined) {
       merged.baseline = part.baseline;
     }
-    pushUnique(merged.warnings, part.warnings);
-    pushUnique(merged.errors, part.errors);
+    merged.warnings = merged.warnings.concat(part.warnings);
+    merged.errors = merged.errors.concat(part.errors);
   }
   return merged;
 }
@@ -329,26 +316,97 @@ export function loadConfig(rootDir) {
   return existsSync(path) ? loadConfigFile(path, CONFIG_FILE, rootDir) : defaultConfig();
 }
 
-// Reads one config file and any base files it extends. A missing file is an error here,
-// since the caller asked for it by name. `name` is what errors and warnings call the file.
-export function loadConfigFile(path, name, rootDir, stack = []) {
-  const config = defaultConfig();
-  const resolvedFile = resolve(path);
-  const boundary = rootDir ? resolve(rootDir) : dirname(resolvedFile);
-  const realBoundary = existsSync(boundary) ? realpathSync(boundary) : boundary;
+// Reads one config file and the base files it extends. A missing file is an error here, since
+// the caller asked for it by name. `name` is what errors and warnings call the file.
+export function loadConfigFile(path, name, rootDir) {
+  const parts = [];
+  addConfigFile(resolve(path), name, { rootDir, open: new Map(), seen: new Set(), parts });
+  return mergeConfigs(parts.reverse());
+}
 
+// Adds a config file to `parts`, then the files it extends, the last one first. In this order
+// the first visit to a file is the one that wins, so a file that many others extend is read
+// once. A pull request controls these files, and one read per path to a file can take
+// exponential time.
+function addConfigFile(path, name, state) {
+  const { config, extendPaths } = readConfigFile(path, name);
+  state.parts.push(config);
+  if (extendPaths.length === 0) {
+    return;
+  }
+
+  const folder = realpathSync(dirname(path));
+  state.root ??= baseFileRoot(folder, state.rootDir);
+  const realPath = realpathSync(path);
+  state.open.set(realPath, name);
+  for (const entry of [...extendPaths].reverse()) {
+    const base = findBaseFile(entry, folder, name, state.root, config.errors);
+    if (!base) {
+      continue;
+    }
+    if (state.open.has(base.path)) {
+      const files = [...state.open.keys()];
+      const chain = [...state.open.values()].slice(files.indexOf(base.path));
+      config.errors.push(`config extends loop: ${[...chain, base.name].join(' -> ')}`);
+      continue;
+    }
+    if (!state.seen.has(base.path)) {
+      state.seen.add(base.path);
+      addConfigFile(base.path, base.name, state);
+    }
+  }
+  state.open.delete(realPath);
+}
+
+// Base files must stay inside the repository. A --config file kept outside it can only
+// extend files in its own folder.
+function baseFileRoot(folder, rootDir) {
+  const root = rootDir ? realpathSync(rootDir) : folder;
+  return isWithinRoot(root, folder) ? root : folder;
+}
+
+// The real path and the display name of one `extends` entry, or null after adding an error.
+function findBaseFile(entry, folder, name, root, errors) {
+  const outside = `"extends" path "${entry}" in ${name} must stay inside the repository`;
+  const candidate = resolve(folder, entry);
+  if (isAbsolute(entry) || /^[a-zA-Z]:/.test(entry) || !isWithinRoot(root, candidate)) {
+    errors.push(outside);
+    return null;
+  }
+  const baseName = relative(root, candidate).split(sep).join('/') || entry;
+  let path;
+  try {
+    path = realpathSync(candidate);
+  } catch (error) {
+    errors.push(`could not read ${baseName}: ${error.message}`);
+    return null;
+  }
+  if (!isWithinRoot(root, path)) {
+    errors.push(outside);
+    return null;
+  }
+  if (!statSync(path).isFile()) {
+    errors.push(`could not read ${baseName}: not a file`);
+    return null;
+  }
+  return { path, name: baseName };
+}
+
+// Reads and checks one file. The paths in its `extends` are returned, not followed.
+function readConfigFile(path, name) {
+  const config = defaultConfig();
   let raw;
   try {
-    const content = readFileSync(resolvedFile, 'utf8');
+    const content = readFileSync(path, 'utf8');
     raw = JSON.parse(content.replace(/^\uFEFF/, ''));
   } catch (error) {
     config.errors.push(`could not read ${name}: ${error.message}`);
-    return config;
+    return { config, extendPaths: [] };
   }
 
   if (!isPlainObject(raw)) {
     config.errors.push(`${name} must hold a JSON object`);
-    return config;
+    return { config, extendPaths: [] };
   }
   for (const key of Object.keys(raw)) {
     if (!KNOWN_KEYS.includes(key) && !ALLOWED_KEYS.includes(key)) {
@@ -403,51 +461,7 @@ export function loadConfigFile(path, name, rootDir, stack = []) {
     }
   }
 
-  const extendPaths = readExtendsList(raw.extends, name, config.errors);
-  if (extendPaths.length === 0) {
-    return config;
-  }
-
-  const currentRealPath = realpathSync(resolvedFile);
-  const nextStack = [...stack, { realPath: currentRealPath, name }];
-  const baseConfigs = [];
-
-  for (const entry of extendPaths) {
-    if (isAbsolute(entry) || /^[a-zA-Z]:/.test(entry)) {
-      config.errors.push(`"extends" path "${entry}" in ${name} must stay inside the repository`);
-      continue;
-    }
-    const candidate = resolve(dirname(resolvedFile), entry);
-    if (!isWithinRoot(boundary, candidate)) {
-      config.errors.push(`"extends" path "${entry}" in ${name} must stay inside the repository`);
-      continue;
-    }
-    const candidateName = displayConfigName(boundary, candidate, entry);
-    let realCandidate;
-    try {
-      realCandidate = realpathSync(candidate);
-    } catch (error) {
-      config.errors.push(`could not read ${candidateName}: ${error.message}`);
-      continue;
-    }
-    if (!isWithinRoot(realBoundary, realCandidate)) {
-      config.errors.push(`"extends" path "${entry}" in ${name} must stay inside the repository`);
-      continue;
-    }
-    if (!statSync(realCandidate).isFile()) {
-      config.errors.push(`could not read ${candidateName}: not a file`);
-      continue;
-    }
-    const loopIndex = nextStack.findIndex((item) => item.realPath === realCandidate);
-    if (loopIndex !== -1) {
-      const chain = [...nextStack.slice(loopIndex).map((item) => item.name), candidateName].join(' -> ');
-      config.errors.push(`config extends loop: ${chain}`);
-      continue;
-    }
-    baseConfigs.push(loadConfigFile(realCandidate, candidateName, realBoundary, nextStack));
-  }
-
-  return mergeConfigs([...baseConfigs, config]);
+  return { config, extendPaths: readExtendsList(raw.extends, name, config.errors) };
 }
 
 export function enabledRules(config, path) {

@@ -477,7 +477,7 @@ test('extends accepts a list of base files in order, nested paths, and diamond g
   assert.equal(config.maxScore, 20);
   assert.equal(config.failOn, 'high');
   assert.deepEqual(config.rules, { 'em-dash': 'on', buzzword: 'off' });
-  assert.deepEqual(config.ignore, ['common/**', 'a/**', 'common/**', 'b/**', 'local/**']);
+  assert.deepEqual(config.ignore, ['a/**', 'common/**', 'b/**', 'local/**']);
   assert.deepEqual(config.warnings, ['unknown key "unknownShared" in configs/shared/common.json']);
 });
 
@@ -558,4 +558,49 @@ test('extends rejects a symlink pointing outside the repository (#286)', (t) => 
   const config = loadConfig(dir);
   assert.equal(config.errors.length, 1);
   assert.match(config.errors[0], /must stay inside the repository/);
+});
+
+test('extends reads a shared base file once, however many files name it (#286)', (t) => {
+  const dir = dirWithConfig(t, JSON.stringify({ extends: './c0.json' }));
+  for (let i = 0; i < 40; i += 1) {
+    const next = `./c${i + 1}.json`;
+    writeFileSync(join(dir, `c${i}.json`), JSON.stringify({ extends: [next, next] }));
+  }
+  writeFileSync(join(dir, 'c40.json'), JSON.stringify({ maxScore: 7, ignore: ['x/**'] }));
+
+  const config = loadConfig(dir);
+  assert.deepEqual(config.errors, []);
+  assert.equal(config.maxScore, 7);
+  assert.deepEqual(config.ignore, ['x/**']);
+});
+
+test('a later base file brings back the shared settings an earlier one changed (#286)', (t) => {
+  const dir = dirWithConfig(t, JSON.stringify({ extends: ['./a.json', './b.json'] }));
+  writeFileSync(join(dir, 'common.json'), JSON.stringify({ maxScore: 30, rules: { 'em-dash': 'on' } }));
+  writeFileSync(join(dir, 'a.json'), JSON.stringify({ extends: './common.json', maxScore: 5, rules: { 'em-dash': 'off' } }));
+  writeFileSync(join(dir, 'b.json'), JSON.stringify({ extends: './common.json' }));
+
+  const config = loadConfig(dir);
+  assert.equal(config.maxScore, 30);
+  assert.deepEqual(config.rules, { 'em-dash': 'on' });
+});
+
+test('extends joins a very long ignore list (#286)', (t) => {
+  const dir = dirWithConfig(t, JSON.stringify({ extends: './base.json' }));
+  const ignore = Array.from({ length: 200000 }, (_, i) => `p${i}`);
+  writeFileSync(join(dir, 'base.json'), JSON.stringify({ ignore }));
+  assert.equal(loadConfig(dir).ignore.length, 200000);
+});
+
+test('extends works when the config is named through a linked folder (#286)', (t) => {
+  const dir = dirWithConfig(t);
+  mkdirSync(join(dir, 'ci'));
+  writeFileSync(join(dir, 'base.json'), JSON.stringify({ maxScore: 10 }));
+  writeFileSync(join(dir, 'ci', 'strict.json'), JSON.stringify({ extends: '../base.json' }));
+  const link = join(makeTempDir(t, 'slop-check-link-'), 'repo');
+  symlinkSync(dir, link, 'junction');
+
+  const config = loadConfigFile(join(link, 'ci', 'strict.json'), 'strict.json', dir);
+  assert.deepEqual(config.errors, []);
+  assert.equal(config.maxScore, 10);
 });
