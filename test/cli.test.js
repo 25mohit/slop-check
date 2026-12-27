@@ -1464,3 +1464,26 @@ test('--report-unused-ignores needs --all (#386)', (t) => {
     assert.match(stderr, /--report-unused-ignores only works with --all/);
   }
 });
+
+test('extends in .slopcheckrc.json applies base maxScore and exits 2 on missing or looping base (#286)', (t) => {
+  const dir = makeDirtyBranch(t);
+  writeFileSync(join(dir, 'base.json'), JSON.stringify({ maxScore: 10 }));
+  writeFileSync(join(dir, '.slopcheckrc.json'), JSON.stringify({ extends: './base.json' }));
+
+  const failed = run(dir, []);
+  assert.equal(failed.code, 1);
+  assert.match(failed.stdout, /Score \d+ is above the limit of 10\./);
+  assert.doesNotMatch(failed.stderr, /unknown key "extends"/);
+
+  writeFileSync(join(dir, '.slopcheckrc.json'), JSON.stringify({ extends: './missing.json' }));
+  const missing = run(dir, []);
+  assert.equal(missing.code, 2);
+  assert.match(missing.stderr, /could not read missing\.json/);
+
+  writeFileSync(join(dir, 'a.json'), JSON.stringify({ extends: './b.json' }));
+  writeFileSync(join(dir, 'b.json'), JSON.stringify({ extends: './a.json' }));
+  writeFileSync(join(dir, '.slopcheckrc.json'), JSON.stringify({ extends: './a.json' }));
+  const loop = run(dir, []);
+  assert.equal(loop.code, 2);
+  assert.match(loop.stderr, /a\.json -> b\.json -> a\.json/);
+});
