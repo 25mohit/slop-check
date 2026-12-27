@@ -18,6 +18,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   paths outside the repository, and loops exit 2
   ([#440](https://github.com/tisankanj/slop-check/pull/440), [@monchorox](https://github.com/monchorox)).
 
+### Fixed
+
+- `type-escape` no longer flags the word `any` in JSX text or object values such as `{ data: any() }`
+  and `{ data: any.required() }`, while still flagging real escapes including those inside `{...}`
+  expressions in JSX ([#481](https://github.com/tisankanj/slop-check/issues/481), [@ui-gaurav](https://github.com/ui-gaurav)).
+
 ## [1.9.0] - 2026-12-27
 
 ### Added
