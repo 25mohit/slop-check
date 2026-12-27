@@ -29,7 +29,7 @@ test('--version prints the package version', () => {
 test('--help lists every flag', () => {
   const { stdout, code } = run(tmpdir(), ['--help']);
   assert.equal(code, 0);
-  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--stdin', '--commit-msg', '--json', '--badge', '--format', '--max-score', '--fail-on', '--exit-zero', '--ignore', '--list-rules', '--explain', '--no-color', '--help', '--version']) {
+  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--stdin', '--commit-msg', '--quiet', '--json', '--badge', '--format', '--max-score', '--fail-on', '--exit-zero', '--ignore', '--list-rules', '--explain', '--no-color', '--help', '--version']) {
     assert.ok(stdout.includes(flag), flag);
   }
 });
@@ -64,6 +64,42 @@ test('a dirty branch prints the score and exits 0', (t) => {
   const { stdout, code } = run(makeDirtyBranch(t), []);
   assert.equal(code, 0);
   assert.match(stdout, /Slop score: 25\/100/);
+});
+
+test('--quiet is silent when a run has no findings', (t) => {
+  const { code, stdout, stderr } = run(makeRepo(t), ['--staged', '--quiet']);
+  assert.equal(code, 0);
+  assert.equal(stdout, '');
+  assert.equal(stderr, '');
+});
+
+test('--quiet prints the normal report when a run has findings', (t) => {
+  const dir = makeDirtyBranch(t);
+  assert.deepEqual(run(dir, ['--quiet']), run(dir, []));
+});
+
+test('--quiet preserves exit codes and diagnostics', (t) => {
+  const dir = makeDirtyBranch(t);
+  const normal = run(dir, ['--max-score', '0']);
+  const quiet = run(dir, ['--quiet', '--max-score', '0']);
+  assert.deepEqual(quiet, normal);
+
+  const clean = makeRepo(t);
+  const normalWarning = run(clean, ['--all', '--path', 'missing']);
+  const quietWarning = run(clean, ['--all', '--path', 'missing', '--quiet']);
+  assert.equal(quietWarning.code, normalWarning.code);
+  assert.equal(quietWarning.stdout, '');
+  assert.equal(quietWarning.stderr, normalWarning.stderr);
+});
+
+test('--quiet rejects machine-readable output formats', (t) => {
+  const dir = makeRepo(t);
+  for (const args of [['--json'], ['--badge'], ['--format', 'gitlab'], ['--format', 'sarif'], ['--format', 'markdown']]) {
+    const result = run(dir, ['--quiet', ...args]);
+    assert.equal(result.code, 2, args.join(' '));
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /--quiet cannot be combined with --json, --badge or --format/);
+  }
 });
 
 test('--max-score fails when the score is above it', (t) => {
@@ -234,10 +270,12 @@ test('a broken config stops the run with exit 2', (t) => {
   const dir = makeDirtyBranch(t);
   for (const content of ['{ "maxScore": 0, }', '{ "maxScore": "0" }']) {
     writeFileSync(join(dir, '.slopcheckrc.json'), content);
-    const { code, stdout, stderr } = run(dir, []);
-    assert.equal(code, 2, content);
-    assert.equal(stdout, '');
-    assert.match(stderr, /slop-check: error: .*\.slopcheckrc\.json/);
+    const normal = run(dir, []);
+    const quiet = run(dir, ['--quiet']);
+    assert.equal(normal.code, 2, content);
+    assert.equal(normal.stdout, '');
+    assert.match(normal.stderr, /slop-check: error: .*\.slopcheckrc\.json/);
+    assert.deepEqual(quiet, normal, content);
   }
 });
 
@@ -1022,6 +1060,7 @@ test('the README says the pre-commit hook checks only staged changes and shows a
   const section = readme.slice(start, readme.indexOf('## In AI coding agents'));
   assert.ok(start > 0, 'the pre-commit section is missing');
   assert.match(section, /for the commit stage only/);
+  assert.match(section, /--quiet/);
   assert.match(section, /pre-commit run --all-files/);
   assert.match(section, /fetch-depth: 0/);
   assert.ok(section.includes('npx @tisankan/slop-check origin/main --max-score 30'));
