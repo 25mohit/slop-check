@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `--config <file>` reads that config file in place of the `.slopcheckrc.json` in the repository root, also
+  with `--list-rules`. A missing file exits 2
+  ([#383](https://github.com/tisankanj/slop-check/issues/383), [@Amaann190](https://github.com/Amaann190)).
 - Branch mode checks Jupyter notebooks (`.ipynb`): the code cells whose source changed since the
   base. A change to outputs, metadata or Markdown cells gives no finding
   ([#422](https://github.com/tisankanj/slop-check/pull/422), [@blazze-dev](https://github.com/blazze-dev)).

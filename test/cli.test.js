@@ -29,7 +29,7 @@ test('--version prints the package version', () => {
 test('--help lists every flag', () => {
   const { stdout, code } = run(tmpdir(), ['--help']);
   assert.equal(code, 0);
-  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--stdin', '--commit-msg', '--json', '--badge', '--format', '--max-score', '--fail-on', '--exit-zero', '--ignore', '--list-rules', '--explain', '--no-color', '--help', '--version']) {
+  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--stdin', '--commit-msg', '--json', '--badge', '--format', '--max-score', '--fail-on', '--exit-zero', '--config', '--ignore', '--list-rules', '--explain', '--no-color', '--help', '--version']) {
     assert.ok(stdout.includes(flag), flag);
   }
 });
@@ -1219,4 +1219,75 @@ test('CLI supports A..B and A...B ranges and exits 2 on bad or incompatible rang
   }
   const withStdin = run(dir, ['--stdin', 'main..feat'], {}, 'diff --git a/a.js b/a.js\n');
   assert.equal(withStdin.code, 2);
+});
+
+// The root config hides the empty catch in b.js, and `ci/strict.json` does not.
+function setupTwoConfigs(t) {
+  const dir = makeDirtyBranch(t);
+  mkdirSync(join(dir, 'ci'));
+  writeFileSync(join(dir, '.slopcheckrc.json'), '{ "rules": { "empty-catch": "off" }, "ignore": ["b.js"], "typo": 1 }');
+  writeFileSync(join(dir, 'ci', 'strict.json'), '{ "maxScore": 0 }');
+  return dir;
+}
+
+test('--config reads the named file in place of the root config (#383)', (t) => {
+  const dir = setupTwoConfigs(t);
+  assert.equal(run(dir, []).code, 0);
+  for (const args of [[], ['--all'], ['main']]) {
+    const { code, stdout, stderr } = run(dir, [...args, '--json', '--config', 'ci/strict.json']);
+    assert.equal(code, 1);
+    assert.equal(JSON.parse(stdout).maxScore, 0);
+    assert.deepEqual(JSON.parse(stdout).findings.map((finding) => finding.rule), ['empty-catch']);
+    assert.doesNotMatch(stderr, /typo/);
+  }
+});
+
+test('--config is read from the current folder, its paths from the repository root (#383)', (t) => {
+  const dir = setupTwoConfigs(t);
+  assert.equal(run(dir, ['--all', '--config', 'ci/strict.json', '--update-baseline', 'ci/known.json']).code, 1);
+  writeFileSync(join(dir, 'ci', 'strict.json'), '{ "maxScore": 0, "baseline": "ci/known.json" }');
+  const hidden = run(join(dir, 'ci'), ['--all', '--json', '--config=strict.json']);
+  assert.equal(hidden.code, 0, hidden.stderr);
+  assert.equal(JSON.parse(hidden.stdout).baselined, 1);
+
+  writeFileSync(join(dir, 'ci', 'strict.json'), '{ "ignore": ["/b.js"] }');
+  const ignored = run(join(dir, 'ci'), ['--all', '--json', '--config', 'strict.json']);
+  assert.deepEqual(JSON.parse(ignored.stdout).findings, []);
+});
+
+test('--config works with --stdin and --commit-msg (#383)', (t) => {
+  const dir = setupTwoConfigs(t);
+  const diff = git(dir, 'diff', 'main');
+  assert.equal(run(dir, ['--stdin', '--config', 'ci/strict.json'], {}, diff).code, 1);
+  writeFileSync(join(dir, 'msg'), 'feat: add x\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n');
+  writeFileSync(join(dir, 'ci', 'strict.json'), '{ "rules": { "ai-attribution": "on" }, "maxScore": 0 }');
+  assert.equal(run(dir, ['--commit-msg', 'msg']).code, 0);
+  assert.equal(run(dir, ['--config', 'ci/strict.json', '--commit-msg', 'msg']).code, 1);
+});
+
+test('--list-rules --config shows the rules of that file (#383)', (t) => {
+  const dir = setupTwoConfigs(t);
+  assert.match(run(dir, ['--list-rules']).stdout, /empty-catch\s+high\s+off/);
+  writeFileSync(join(dir, 'ci', 'strict.json'), '{ "rules": { "em-dash": "on" } }');
+  const { code, stdout } = run(dir, ['--list-rules', '--config', 'ci/strict.json']);
+  assert.equal(code, 0);
+  assert.match(stdout, /empty-catch\s+high\s+on/);
+  assert.match(stdout, /em-dash\s+low\s+on/);
+});
+
+test('a --config file that is missing or broken exits 2 and is named (#383)', (t) => {
+  const dir = setupTwoConfigs(t);
+  writeFileSync(join(dir, 'ci', 'broken.json'), '{ "maxScore": "0" }');
+  for (const args of [[], ['--all'], ['--list-rules']]) {
+    const missing = run(dir, [...args, '--config', 'ci/missing.json']);
+    assert.equal(missing.code, 2);
+    assert.equal(missing.stdout, '');
+    assert.match(missing.stderr, /slop-check: error: could not read ci\/missing\.json: ENOENT/);
+    const broken = run(dir, [...args, '--config', 'ci/broken.json']);
+    assert.equal(broken.code, 2);
+    assert.match(broken.stderr, /"maxScore" in ci\/broken\.json must be a whole number/);
+  }
+  const empty = run(dir, ['--config', '']);
+  assert.equal(empty.code, 2);
+  assert.match(empty.stderr, /--config needs a config file/);
 });
