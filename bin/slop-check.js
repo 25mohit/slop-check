@@ -29,6 +29,7 @@ Options:
   --format <name>          print a report in gitlab, sarif or markdown format
   --max-score <n>          exit 1 if the score is above n
   --fail-on <level>        exit 1 if a finding is at or above high, medium or low
+  --exit-zero              report failed limits but exit 0
   --ignore <glob>          skip paths matching glob (repeatable)
   --path <path>            check only this file or folder, or a glob (repeatable)
   --list-rules             print every rule with its weight and status (supports --json)
@@ -53,6 +54,7 @@ const OPTIONS = {
   format: { type: 'string' },
   'max-score': { type: 'string' },
   'fail-on': { type: 'string' },
+  'exit-zero': { type: 'boolean' },
   ignore: { type: 'string', multiple: true },
   path: { type: 'string', multiple: true },
   'list-rules': { type: 'boolean' },
@@ -364,7 +366,7 @@ function main() {
     process.stdout.write(formatText(result, { color, maxScore, passed, scoreLimitHit }));
   }
 
-  return passed ? 0 : 1;
+  return passed || flags['exit-zero'] ? 0 : 1;
 }
 
 // The reader of a pipe (`| head`, `| grep -m1`) closing early is the reader

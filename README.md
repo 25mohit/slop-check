@@ -202,6 +202,7 @@ invalid inputs, Git errors, or a broken `.slopcheckrc.json`.
 | `chat-reply-markdown` | medium | `Certainly! Here is the updated README:`, `I hope this helps!` in a Markdown line, outside code fences |
 | `disclaimer-comment` | medium | `// In a real application you would ...` |
 | `placeholder-value` | medium | `'your-api-key-here'`, `YOUR_API_KEY`, `REPLACE_ME`, and Markdown template blanks |
+| `secret-fallback` | medium | `process.env.JWT_SECRET \|\| 'secret'`, `os.environ.get('SECRET_KEY', 'x')`, `ENV.fetch('API_TOKEN', 'x')` in JS, TS, Python and Ruby |
 | `restating-comment` | low | `// get user by id` above `getUserById(id)` |
 | `emoji-in-code` | low | Emoji in log calls and at the start of comments |
 | `buzzword` | low | Brochure phrases in comments, docs and commit messages |
@@ -548,6 +549,7 @@ slop-check [base]          check the current branch against base
   --format <name>          print a report in gitlab, sarif or markdown format
   --max-score <n>          exit 1 if the score is above n
   --fail-on <level>        exit 1 if a finding is at or above high, medium or low
+  --exit-zero              report failed limits but exit 0
   --ignore <glob>          skip paths matching glob (repeatable)
   --path <path>            check only this file or folder, or a glob (repeatable)
   --list-rules             print every rule with its weight and status (supports --json)
@@ -582,6 +584,8 @@ request can hold one empty `catch` and still score under any limit a team
 picks; `--fail-on high` catches that case, and leaves the low rules alone.
 
 Exit codes: `0` done, `1` score above `--max-score` or a finding at or above `--fail-on`, `2` usage, git error, or a broken `.slopcheckrc.json`.
+Use `--exit-zero` to turn exit 1 into 0 for one run. The report still shows which
+limits failed, `passed` stays `false` in JSON, and errors still exit 2.
 
 `--json` prints `{ score, label, maxScore, failOn, passed, base, mode, files, skippedLarge, addedLines, findings }`,
 and `baselined`, the number of hidden findings, when a baseline is read.

@@ -29,15 +29,15 @@ test('--version prints the package version', () => {
 test('--help lists every flag', () => {
   const { stdout, code } = run(tmpdir(), ['--help']);
   assert.equal(code, 0);
-  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--stdin', '--commit-msg', '--json', '--badge', '--format', '--max-score', '--fail-on', '--ignore', '--list-rules', '--explain', '--no-color', '--help', '--version']) {
+  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--stdin', '--commit-msg', '--json', '--badge', '--format', '--max-score', '--fail-on', '--exit-zero', '--ignore', '--list-rules', '--explain', '--no-color', '--help', '--version']) {
     assert.ok(stdout.includes(flag), flag);
   }
 });
 
-test('--list-rules lists all 18 rules with weight and status', () => {
+test('--list-rules lists all 19 rules with weight and status', () => {
   const { stdout } = run(tmpdir(), ['--list-rules']);
   const rows = stdout.trim().split('\n');
-  assert.equal(rows.length, 18);
+  assert.equal(rows.length, 19);
   assert.match(stdout, /empty-catch\s+high\s+on/);
   assert.match(stdout, /lint-escape\s+low\s+on/);
   assert.match(stdout, /focused-test\s+high\s+on/);
@@ -848,6 +848,30 @@ test('--fail-on exits 1 on a high finding under any score limit', (t) => {
   const { code, stderr } = run(dir, ['--max-score', '100', '--fail-on', 'high']);
   assert.equal(code, 1);
   assert.match(stderr, /high finding is at or above --fail-on high/);
+});
+
+test('--exit-zero keeps the report and diagnostics for failed limits', (t) => {
+  const dir = makeDirtyBranch(t);
+  writeFileSync(join(dir, '.slopcheckrc.json'), '{"failOn":"high"}');
+  for (const args of [['--all', '--max-score', '100'], ['--json', '--max-score', '0']]) {
+    const report = run(dir, args);
+    assert.equal(report.code, 1);
+    if (args.includes('--json')) assert.equal(JSON.parse(report.stdout).passed, false);
+    assert.deepEqual(run(dir, [...args, '--exit-zero']), { ...report, code: 0 });
+  }
+});
+
+test('--exit-zero still reports usage, git and config errors with exit 2', (t) => {
+  const dir = makeRepo(t);
+  function checkError(args) {
+    const error = run(dir, args);
+    assert.equal(error.code, 2);
+    assert.deepEqual(run(dir, [...args, '--exit-zero']), error);
+  }
+  checkError(['--fail-on', 'severe']);
+  checkError(['missing-base']);
+  writeFileSync(join(dir, '.slopcheckrc.json'), '{');
+  checkError(['--all']);
 });
 
 test('--fail-on under a score limit does not report a score-limit failure', (t) => {

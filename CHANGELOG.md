@@ -10,6 +10,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 - Branch mode now accepts a commit range such as `A..B` or `A...B`, checking added lines and
   commit messages from the merge base of `A` and `B` up to `B` without reading the working tree
   or untracked files.
+- `--exit-zero` reports failed score and severity limits without exiting 1. Errors still exit 2
+  ([#420](https://github.com/tisankanj/slop-check/pull/420), [@stefanraito](https://github.com/stefanraito)).
+- `secret-fallback` flags a secret read from the environment with a fallback written in the code, such
+  as `process.env.JWT_SECRET || 'secret'`, in JavaScript, TypeScript, Python and Ruby. It is on by
+  default, so a score can go up; turn it off with `"secret-fallback": "off"`
+  ([#419](https://github.com/tisankanj/slop-check/pull/419), [@jay23606](https://github.com/jay23606)).
 
 ## [1.8.0] - 2026-12-26
 
