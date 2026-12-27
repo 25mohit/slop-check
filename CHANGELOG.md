@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `--quiet` prints nothing when a run has no findings, for example in a Git hook. Warnings and errors
+  stay on stderr
+  ([#431](https://github.com/tisankanj/slop-check/pull/431), [@ff66ccff](https://github.com/ff66ccff)).
 - `--format github` prints the findings as GitHub annotations, the same ones as the Action, for a
   workflow that runs the command line in a step of its own
   ([#430](https://github.com/tisankanj/slop-check/pull/430), [@ff66ccff](https://github.com/ff66ccff)).

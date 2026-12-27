@@ -25,6 +25,7 @@ Options:
   --update-baseline <file> with --all, save the current findings as a baseline
   --no-untracked           skip untracked files in branch mode
   --stdin                  read a unified diff from standard input
+  --quiet                  print nothing when there are no findings
   --json                   print JSON instead of text
   --badge                  print a README badge for this score
   --format <name>          print a report in gitlab, github, sarif or markdown format
@@ -51,6 +52,7 @@ const OPTIONS = {
   'update-baseline': { type: 'string' },
   'no-untracked': { type: 'boolean' },
   stdin: { type: 'boolean' },
+  quiet: { type: 'boolean' },
   json: { type: 'boolean' },
   badge: { type: 'boolean' },
   format: { type: 'string' },
@@ -310,6 +312,9 @@ function main() {
   if (flags.format && (flags.json || flags.badge)) {
     throw new SlopCheckError('use only one of --format, --json and --badge');
   }
+  if (flags.quiet && (flags.format || flags.json || flags.badge)) {
+    throw new SlopCheckError('--quiet cannot be combined with --json, --badge or --format');
+  }
 
   const flagMaxScore = parseMaxScore(flags['max-score']);
   const flagFailOn = parseFailOn(flags['fail-on']);
@@ -391,7 +396,7 @@ function main() {
     process.stdout.write(formatJson(result, { maxScore, failOn, passed }));
   } else if (flags.badge) {
     process.stdout.write(`${badgeMarkdown(result.score, result.color)}\n`);
-  } else {
+  } else if (!flags.quiet || result.findings.length > 0) {
     const color = !flags['no-color'] && !process.env.NO_COLOR &&
       Boolean(process.stdout.isTTY || process.env.FORCE_COLOR);
     process.stdout.write(formatText(result, { color, maxScore, passed, scoreLimitHit }));

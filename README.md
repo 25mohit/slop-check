@@ -400,6 +400,9 @@ The commit-msg hook should print its findings
 and refuse the commit. The pre-commit hook likewise refuses a commit when
 the staged diff exceeds its score limit.
 
+Each clean commit prints a short report. To keep it silent, add `--quiet` to both hooks (newer than v1.8.0;
+older versions stop with exit `2`, which blocks the commit).
+
 ## pre-commit framework
 
 To use slop-check with the [pre-commit](https://pre-commit.com) framework, add this to `.pre-commit-config.yaml`:
@@ -552,6 +555,7 @@ slop-check <A>..<B>        check the commits from the merge base of A and B up t
   --update-baseline <file> with --all, save the current findings as a baseline
   --no-untracked           skip untracked files in branch mode
   --stdin                  read a unified diff from standard input
+  --quiet                  print nothing when there are no findings
   --json                   print JSON instead of text
   --badge                  print a README badge for this score
   --format <name>          print a report in gitlab, github, sarif or markdown format
@@ -586,6 +590,9 @@ from the folder you run the command in, and the report still shows repo-relative
 folders. `*` and `**` work as in `ignore` (`--path 'packages/*/src'`). That gives each package in a
 monorepo its own score and its own `--max-score`. When the paths select no file to check, for example a
 package the branch did not touch, slop-check says so on stderr and exits `0`.
+
+`--quiet` prints nothing when a run has no findings, for example in a Git hook. Findings print as usual, and
+warnings and errors stay on stderr. It cannot be combined with `--json`, `--badge` or `--format`.
 
 `--fail-on <level>` (or `failOn` in the config) fails the run when any finding
 is at or above `high`, `medium` or `low`, whatever the score. A large pull
