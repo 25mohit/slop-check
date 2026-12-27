@@ -670,6 +670,8 @@ notebooks have no line in a file, so they are not in this output. With no file f
 Use `--output <file>` with `--format`, `--json` or `--badge` to save a report and keep the text findings
 in the job log. Without a format, the file gets plain text without color. The path is relative to the
 current folder. The parent folder must exist. The file is written even when the score fails a limit.
+The `gitlab`, `github` and `sarif` formats skip notebooks, so the job log and the exit code do not cover them either.
+Newer than v1.9.0.
 
 ## GitLab Code Quality report
 
@@ -686,11 +688,14 @@ slop-check:
     # GitLab checks out only the pipeline's branch, so fetch the default branch and its history.
     - git fetch --quiet origin "+refs/heads/$CI_DEFAULT_BRANCH:refs/remotes/origin/$CI_DEFAULT_BRANCH"
     - git fetch --quiet --unshallow || true
-    - npx @tisankan/slop-check "origin/$CI_DEFAULT_BRANCH" --format gitlab --output gl-code-quality-report.json
+    - npx @tisankan/slop-check "origin/$CI_DEFAULT_BRANCH" --format gitlab > gl-code-quality-report.json
   artifacts:
     reports:
       codequality: gl-code-quality-report.json
 ```
+
+In a version newer than v1.9.0, `--output gl-code-quality-report.json` in place of `>` also shows the findings
+in the job log.
 
 Commit-level findings have no file and line, so they are not in the report. `--format` cannot be combined
 with `--json` or `--badge`; use one of them per run.

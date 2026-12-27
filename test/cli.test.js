@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -281,6 +281,41 @@ test('--output reports a missing parent folder even with --exit-zero', (t) => {
   assert.equal(result.code, 2);
   assert.match(result.stderr, /^slop-check: .*missing\/report/);
   assert.doesNotMatch(result.stderr, /\n    at /);
+});
+
+test('--output is an error with a flag that runs no check', (t) => {
+  const dir = makeDirtyBranch(t);
+  for (const args of [['--list-rules', '--json'], ['--explain', 'buzzword'], ['--init']]) {
+    const { code, stdout, stderr } = run(dir, [...args, '--output', 'report.txt']);
+    assert.equal(code, 2, args[0]);
+    assert.equal(stdout, '');
+    assert.match(stderr, /--output only works with a check/);
+    assert.ok(!existsSync(join(dir, 'report.txt')));
+  }
+  assert.ok(!existsSync(join(dir, '.slopcheckrc.json')));
+});
+
+test('--output never replaces the baseline of the same run', (t) => {
+  const dir = makeDirtyBranch(t);
+  const saved = run(dir, ['--all', '--update-baseline', 'base.json']);
+  assert.equal(saved.code, 0, saved.stderr);
+  const before = readFileSync(join(dir, 'base.json'), 'utf8');
+  for (const flag of ['--baseline', '--update-baseline']) {
+    const { code, stderr } = run(dir, ['--all', flag, 'base.json', '--output', './base.json']);
+    assert.equal(code, 2, flag);
+    assert.match(stderr, /two different files/);
+    assert.equal(readFileSync(join(dir, 'base.json'), 'utf8'), before);
+  }
+});
+
+test('--output does not write through a link', { skip: process.platform === 'win32' }, (t) => {
+  const dir = makeDirtyBranch(t);
+  writeFileSync(join(dir, 'notes.txt'), 'keep me\n');
+  symlinkSync('notes.txt', join(dir, 'report.txt'));
+  const { code, stderr } = run(dir, ['--output', 'report.txt']);
+  assert.equal(code, 2);
+  assert.match(stderr, /must be a regular file/);
+  assert.equal(readFileSync(join(dir, 'notes.txt'), 'utf8'), 'keep me\n');
 });
 
 test('--format gitlab prints a GitLab Code Quality report', (t) => {

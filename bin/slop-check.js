@@ -319,6 +319,14 @@ function main() {
     process.stdout.write(`${readVersion()}\n`);
     return 0;
   }
+  if (flags.output !== undefined && (flags.init || flags['list-rules'] || flags.explain !== undefined)) {
+    throw new SlopCheckError('--output only works with a check, not with --init, --list-rules or --explain');
+  }
+  // The report is written last, so it would replace the baseline this run reads or saves.
+  const baselineFile = flags.baseline ?? flags['update-baseline'];
+  if (flags.output !== undefined && baselineFile !== undefined && resolve(flags.output) === resolve(baselineFile)) {
+    throw new SlopCheckError('--output and the baseline must be two different files');
+  }
   if (flags.init) {
     if (flags.config !== undefined) {
       throw new SlopCheckError('--init cannot be used with --config');
