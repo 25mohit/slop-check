@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-import { constants, lstatSync, readFileSync, writeFileSync } from 'node:fs';
+import { constants, lstatSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { CONFIG_FILE, enabledRules, loadConfig, loadConfigFile } from '../src/config.js';
-import { findRepoRoot, parseRange, SlopCheckError } from '../src/git.js';
+import { commitExists, findRepoRoot, parseRange, SlopCheckError } from '../src/git.js';
 import { formatAnnotations, formatGitlab, formatJson, formatMarkdown, formatSarif, formatText, formatUnusedIgnores } from '../src/report.js';
 import { RULES } from '../src/rules.js';
 import { runCheck } from '../src/run.js';
@@ -308,6 +308,21 @@ function writeReport(file, report) {
   }
 }
 
+function withPathHint(message, positionals) {
+  const cwd = process.cwd();
+  const pathGiven = positionals.some((value) => {
+    let info;
+    try {
+      info = statSync(resolve(cwd, value), { throwIfNoEntry: false });
+    } catch {
+      return false;
+    }
+    return (info?.isFile() || info?.isDirectory()) && !commitExists(cwd, value);
+  });
+  if (!pathGiven) return message;
+  return `${message}${message.endsWith('.') ? '' : '.'} To check a file or folder, use --path (repeatable).`;
+}
+
 function main() {
   const { flags, positionals, inlineCommitMsg } = parseCliArgs(process.argv.slice(2));
 
@@ -380,9 +395,9 @@ function main() {
     }
     commitMsgFile = files[0];
   } else if ((flags.staged || flags.all) && positionals.length > 0) {
-    throw new SlopCheckError('a base only works without --staged or --all');
+    throw new SlopCheckError(withPathHint('a base only works without --staged or --all', positionals));
   } else if (positionals.length > 1) {
-    throw new SlopCheckError('give at most one base. Run slop-check --help.');
+    throw new SlopCheckError(withPathHint('give at most one base. Run slop-check --help.', positionals));
   } else if (positionals.length === 1) {
     parseRange(positionals[0]);
   }
@@ -428,12 +443,20 @@ function main() {
     mode = 'commit-msg';
   }
   const diffText = flags.stdin ? readFileSync(0, 'utf8') : undefined;
-  const result = runCheck({
-    baseline: flags.baseline, updateBaseline: flags['update-baseline'],
-    cwd: process.cwd(), mode, ref: positionals[0], commitMsg: commitMsgFile, config, diffText,
-    reportUnusedIgnores: flags['report-unused-ignores'], paths: flags.path, untracked: !flags['no-untracked'], output: flags.output,
-    notebooks: flags.format !== 'gitlab' && flags.format !== 'github' && flags.format !== 'sarif',
-  });
+  let result;
+  try {
+    result = runCheck({
+      baseline: flags.baseline, updateBaseline: flags['update-baseline'],
+      cwd: process.cwd(), mode, ref: positionals[0], commitMsg: commitMsgFile, config, diffText,
+      reportUnusedIgnores: flags['report-unused-ignores'], paths: flags.path, untracked: !flags['no-untracked'], output: flags.output,
+      notebooks: flags.format !== 'gitlab' && flags.format !== 'github' && flags.format !== 'sarif',
+    });
+  } catch (error) {
+    if (error instanceof SlopCheckError && error.message === `unknown base "${positionals[0]}"`) {
+      error.message = withPathHint(error.message, positionals);
+    }
+    throw error;
+  }
   for (const warning of result.notebookWarnings || []) {
     process.stderr.write(`slop-check: warning: ${warning}\n`);
   }
