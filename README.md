@@ -279,6 +279,8 @@ also why AI credit lines in commits are off by default: many teams require them.
 
 Optional `.slopcheckrc.json` in the repo root. Command line flags win over it. A broken config (bad JSON, a non-object, or an invalid `baseline`, `maxScore` or `failOn`) is a usage error: slop-check exits `2` instead of running with defaults. Unknown keys, unknown rule names, and a wrong type for `rules`, `ignore` or `overrides` only give a warning.
 
+Run `slop-check --init` to create a starter file in the repository root. It never replaces an existing one.
+
 ```json
 {
   "$schema": "https://raw.githubusercontent.com/tisankanj/slop-check/v1.8.0/schema/slopcheckrc.schema.json",
@@ -556,6 +558,7 @@ slop-check <A>..<B>        check the commits from the merge base of A and B up t
   --ignore <glob>          skip paths matching glob (repeatable)
   --path <path>            check only this file or folder, or a glob (repeatable)
   --list-rules             print every rule with its weight and status (supports --json)
+  --init                   create a starter .slopcheckrc.json in the repository root
   --explain <rule>         explain a rule with examples
   --no-color               disable colour (also set by NO_COLOR)
                            Non-empty FORCE_COLOR enables colour in pipes

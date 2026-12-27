@@ -7,6 +7,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `--init` creates a starter `.slopcheckrc.json` in the repository root. It never replaces an
+  existing file ([#428](https://github.com/tisankanj/slop-check/pull/428), [@anaydev29](https://github.com/anaydev29)).
 - Branch mode checks Jupyter notebooks (`.ipynb`): the code cells whose source changed since the
   base. A change to outputs, metadata or Markdown cells gives no finding
   ([#422](https://github.com/tisankanj/slop-check/pull/422), [@blazze-dev](https://github.com/blazze-dev)).
