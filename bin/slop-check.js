@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { enabledRules, loadConfig } from '../src/config.js';
 import { findRepoRoot, parseRange, SlopCheckError } from '../src/git.js';
@@ -33,6 +34,7 @@ Options:
   --ignore <glob>          skip paths matching glob (repeatable)
   --path <path>            check only this file or folder, or a glob (repeatable)
   --list-rules             print every rule with its weight and status (supports --json)
+  --init                   create a starter .slopcheckrc.json
   --explain <rule>         explain a rule with examples
   --no-color               disable colour (also set by NO_COLOR)
                            Non-empty FORCE_COLOR enables colour in pipes
@@ -57,6 +59,7 @@ const OPTIONS = {
   'exit-zero': { type: 'boolean' },
   ignore: { type: 'string', multiple: true },
   path: { type: 'string', multiple: true },
+  init: { type: 'boolean' },
   'list-rules': { type: 'boolean' },
   explain: { type: 'string' },
   'no-color': { type: 'boolean' },
@@ -83,6 +86,25 @@ function loadConfigIfInRepo() {
   } catch {
     return loadConfig(process.cwd());
   }
+}
+
+function initConfig() {
+  const file = join(findRepoRoot(process.cwd()), '.slopcheckrc.json');
+  const config = {
+    $schema: `https://raw.githubusercontent.com/tisankanj/slop-check/v${readVersion()}/schema/slopcheckrc.schema.json`,
+    rules: {},
+    ignore: [],
+    failOn: 'high',
+  };
+  try {
+    writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx' });
+  } catch (error) {
+    if (error.code === 'EEXIST') {
+      throw new SlopCheckError(`${file} already exists`);
+    }
+    throw error;
+  }
+  return `created ${file}\n`;
 }
 
 function listRules(json) {
@@ -235,6 +257,10 @@ function main() {
   }
   if (flags.version) {
     process.stdout.write(`${readVersion()}\n`);
+    return 0;
+  }
+    if (flags.init) {
+    process.stdout.write(initConfig());
     return 0;
   }
   if (flags['list-rules']) {
