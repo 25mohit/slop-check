@@ -74,7 +74,7 @@ test('a Git without check-attr --source still checks the marked files', { skip: 
 
   const bin = makeTempDir(t, 'slop-check-old-git-');
   const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
-  writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase "$*" in *--source=*) echo "error: unknown option" >&2; exit 129;; esac\nexec "${realGit}" "$@"\n`);
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase "$*" in *-source=*) echo "error: unknown option" >&2; exit 129;; esac\nexec "${realGit}" "$@"\n`);
   chmodSync(join(bin, 'git'), 0o755);
   const path = process.env.PATH;
   t.after(() => { process.env.PATH = path; });
@@ -1195,6 +1195,45 @@ test('a range reads headers, .gitattributes and whole-file markers from B, not d
   assert.equal(result.ignoredFiles, 2);
   assert.equal(result.files, 0);
   assert.deepEqual(result.findings, []);
+});
+
+test('a range end can be a tag or share its name with a folder (#275)', (t) => {
+  const dir = makeRepo(t);
+  mkdirSync(join(dir, 'docs'));
+  commitFile(dir, 'docs/a.txt', 'text\n');
+  git(dir, 'checkout', '-q', '-b', 'docs');
+  commitFile(dir, 'new.js', 'debugger;\n');
+  git(dir, 'tag', '-a', 'v1', '-m', 'v1');
+  git(dir, 'checkout', '-q', 'main');
+  for (const ref of ['main..docs', 'main..v1']) {
+    assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'branch', ref })), ['debug-leftover'], ref);
+  }
+  assert.equal(runCheck({ cwd: dir, mode: 'branch', ref: 'docs..v1' }).base, null);
+});
+
+test('a range does not depend on the checkout: diff marks on disk, or a branch without commits (#275)', (t) => {
+  const dir = makeRepo(t);
+  git(dir, 'checkout', '-q', '-b', 'feat');
+  commitFile(dir, 'feat.js', 'debugger;\n');
+  git(dir, 'checkout', '-q', 'main');
+  const check = () => ruleIds(runCheck({ cwd: dir, mode: 'branch', ref: 'main..feat' }));
+  writeFileSync(join(dir, '.gitattributes'), '*.js binary\n');
+  assert.deepEqual(check(), ['debug-leftover']);
+  git(dir, 'checkout', '-q', '--orphan', 'empty');
+  assert.deepEqual(check(), ['debug-leftover']);
+});
+
+test('--path in a range skips the message of a commit that touches no selected file (#275)', (t) => {
+  const dir = makeRepo(t);
+  git(dir, 'checkout', '-q', '-b', 'feat');
+  mkdirSync(join(dir, 'a'));
+  mkdirSync(join(dir, 'b'));
+  commitFile(dir, 'a/one.js', 'const a = 1;\n', 'feat: supercharge one');
+  commitFile(dir, 'b/two.js', 'const b = 1;\n', 'feat: supercharge two');
+  git(dir, 'checkout', '-q', 'main');
+  const result = runCheck({ cwd: dir, mode: 'branch', ref: 'main..feat', paths: ['a'] });
+  assert.equal(result.files, 1);
+  assert.deepEqual(ruleIds(result), ['buzzword']);
 });
 
 test('invalid ranges throw SlopCheckError (#275)', (t) => {

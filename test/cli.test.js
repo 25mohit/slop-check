@@ -1210,6 +1210,7 @@ test('CLI supports A..B and A...B ranges and exits 2 on bad or incompatible rang
     const res = run(dir, [range, '--max-score', '0']);
     assert.equal(res.code, 1, range);
     assert.match(res.stdout, /empty-catch/);
+    assert.equal(JSON.parse(run(dir, [range, '--json']).stdout).range, range);
   }
 
   for (const args of [['main..'], ['..feat'], ['main....feat'], ['main..missing'], ['--staged', 'main..feat'], ['--all', 'main..feat']]) {

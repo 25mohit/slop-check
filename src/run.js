@@ -8,7 +8,7 @@ import { tracksMultilineStrings } from './comments.js';
 import { enabledRules, globMatches, isIgnored, loadConfig } from './config.js';
 import { parseDiff } from './diff.js';
 import { hasGeneratedHeader, hasGoGeneratedHeader } from './generated.js';
-import { defaultBaseRef, findBase, findBaseFromSha, findRepoRoot, getAllFiles, getCommentPrefix, getCommitFiles, getCommits, getDiffText, getStagedPaths, getUntrackedFiles, isOverSizeLimit, linguistIgnoredPaths, parseRange, readCommitMessage, readSourceLines, requireCommits, SlopCheckError } from './git.js';
+import { commitSha, defaultBaseRef, findBase, findBaseFromSha, findRepoRoot, getAllFiles, getCommentPrefix, getCommitFiles, getCommits, getDiffText, getStagedPaths, getUntrackedFiles, isOverSizeLimit, linguistIgnoredPaths, parseRange, readCommitMessage, readSourceLines, requireCommits, SlopCheckError } from './git.js';
 import { getExtension, getLanguage, getRuleExtension } from './languages.js';
 import { readNotebook } from './notebooks.js';
 import { scoreFindings } from './score.js';
@@ -135,6 +135,7 @@ export function runCheck(options) {
   let files;
   let commits = [];
   const range = options.mode === 'branch' ? parseRange(options.ref) : null;
+  let head = 'HEAD';
   const scanStats = { skippedLarge: 0 };
 
   if (isStdin) {
@@ -161,11 +162,13 @@ export function runCheck(options) {
       }
     }
   } else {
-    requireCommits(root);
+    // A range names both ends, so it also works on a new branch without commits.
+    if (!range) requireCommits(root);
     if (options.baseSha) {
       base = findBaseFromSha(root, options.baseSha);
     } else if (range) {
       base = findBase(root, range.base, range.head);
+      head = commitSha(root, range.head);
     } else if (options.ref) {
       base = findBase(root, options.ref);
     } else {
@@ -179,7 +182,7 @@ export function runCheck(options) {
     const diffText = getDiffText(root, {
       mode: 'branch',
       base: base ? base.sha : null,
-      head: range ? range.head : undefined,
+      head: range ? head : undefined,
       committedOnly: options.committedOnly,
     });
     files = parseDiff(diffText).filter((file) => isChecked(file.path));
@@ -190,7 +193,7 @@ export function runCheck(options) {
       const seen = new Set(files.map((file) => file.path));
       files = [...files, ...getUntrackedFiles(root, isChecked, scanStats).filter((file) => !seen.has(file.path))];
     }
-    commits = base ? getCommits(root, base.sha, range ? range.head : 'HEAD') : [];
+    commits = base ? getCommits(root, base.sha, head) : [];
   }
 
   // A staged check scores the index and the Action or a range scores commits, so those copies
@@ -200,7 +203,7 @@ export function runCheck(options) {
   if (options.mode === 'staged') {
     revision = ':0';
   } else if (range) {
-    revision = range.head;
+    revision = head;
   } else if (options.committedOnly && options.mode === 'branch') {
     revision = 'HEAD';
   }
@@ -280,7 +283,7 @@ export function runCheck(options) {
   // A commit outside the selected paths is not this package's business: its message is
   // scored only when it touched a selected file.
   const hasPaths = (options.paths || []).length > 0;
-  const filesByCommit = hasPaths && base ? getCommitFiles(root, base.sha, range ? range.head : 'HEAD') : null;
+  const filesByCommit = hasPaths && base ? getCommitFiles(root, base.sha, head) : null;
   for (const commit of commits) {
     if (filesByCommit && !(filesByCommit.get(commit.sha) || []).some(inPaths)) {
       continue;

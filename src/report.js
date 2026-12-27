@@ -247,6 +247,7 @@ export function formatJson(result, options = {}) {
     failOn,
     passed,
     base: result.base,
+    range: result.range,
     mode: result.mode,
     files: result.files,
     skippedLarge: result.skippedLarge ?? 0,

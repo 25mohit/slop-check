@@ -33,7 +33,8 @@ export function git(args, cwd, input) {
     // says why, and only then is the message safe to print: it does not hold the command line.
     const detail = (stderr || (error.code ? error.message : '')).split('\n')[0];
     const message = detail ? `: ${detail}` : '';
-    throw new SlopCheckError(`git ${args[0]} failed${message}`, { cause: error });
+    const command = args.find((arg) => !arg.startsWith('-'));
+    throw new SlopCheckError(`git ${command} failed${message}`, { cause: error });
   }
 }
 
@@ -88,6 +89,12 @@ export function requireCommits(cwd) {
   if (!refExists(cwd, 'HEAD')) {
     throw new SlopCheckError('this repository has no commits yet');
   }
+}
+
+// The commit a branch, a tag or `HEAD` points at. `git diff main docs` fails when `docs` is a
+// folder too, and a commit id cannot be mistaken for a path.
+export function commitSha(cwd, ref) {
+  return git(['rev-parse', '--verify', `${ref}^{commit}`], cwd).trim();
 }
 
 export function commitExists(cwd, sha) {
@@ -157,8 +164,7 @@ export function findBase(cwd, ref, head = 'HEAD') {
     throw new SlopCheckError(`unknown target "${head}"`);
   }
   const sha = mergeBase(cwd, name, head);
-  const target = git(['rev-parse', head], cwd).trim();
-  if (sha === target) {
+  if (sha === commitSha(cwd, head)) {
     return null;
   }
   return { sha, name };
@@ -182,6 +188,15 @@ export function getDiffText(cwd, options) {
     return '';
   }
   const target = options.head || 'HEAD';
+  if (options.head) {
+    // A `binary` or `-diff` mark hides a file from the diff, so the marks come from the range too.
+    try {
+      return git([`--attr-source=${target}`, 'diff', options.base, target, ...DIFF_OPTIONS], cwd);
+    } catch (error) {
+      // Git older than 2.41 only reads the marks in the working tree.
+      if (error.cause?.status !== 129) throw error;
+    }
+  }
   // With one revision git compares it with the files on disk, with two it compares commits.
   const revisions = options.committedOnly || options.head ? [options.base || target, target] : [options.base || 'HEAD'];
   return git(['diff', ...revisions, ...DIFF_OPTIONS], cwd);

@@ -9,7 +9,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 - Branch mode now accepts a commit range such as `A..B` or `A...B`, checking added lines and
   commit messages from the merge base of `A` and `B` up to `B` without reading the working tree
-  or untracked files.
+  or untracked files
+  ([#421](https://github.com/tisankanj/slop-check/pull/421), [@monchorox](https://github.com/monchorox)).
 - `--exit-zero` reports failed score and severity limits without exiting 1. Errors still exit 2
   ([#420](https://github.com/tisankanj/slop-check/pull/420), [@stefanraito](https://github.com/stefanraito)).
 - `secret-fallback` flags a secret read from the environment with a fallback written in the code, such
