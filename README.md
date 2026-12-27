@@ -582,6 +582,7 @@ slop-check <A>..<B>        check the commits from the merge base of A and B up t
   --no-untracked           skip untracked files in branch mode
   --stdin                  read a unified diff from standard input
   --quiet                  print nothing when there are no findings
+  --stats                  summarize findings by rule and top 10 files (also with --json)
   --json                   print JSON instead of text
   --badge                  print a README badge for this score
   --format <name>          print a report in gitlab, github, sarif or markdown format
@@ -620,6 +621,17 @@ package the branch did not touch, slop-check says so on stderr and exits `0`.
 
 `--quiet` prints nothing when a run has no findings, for example in a Git hook. Findings print as usual, and
 warnings and errors stay on stderr. It cannot be combined with `--json`, `--badge` or `--format`.
+
+Use `slop-check --all --stats` to see where to start on a large codebase. In place of individual findings,
+the first table lists rules by finding count and shows how many distinct files each rule flagged.
+Commit findings count toward their rule only. The second table lists up to ten files by points, the sum of
+their finding weights before any scoring caps, and says how many files are left out. Ties go in rule name
+or path order.
+
+The score, severity counts, exit codes and clean report stay the same. With `--stats --json`, you get the
+full `findings` list plus `stats.rules` (each with `rule`, `findings`, `files`) and `stats.files` (each with
+`file`, `findings`, `points`). Both arrays are empty on a clean run. Use `--stats` with text or JSON only.
+Newer than v1.9.0.
 
 `--fail-on <level>` (or `failOn` in the config) fails the run when any finding
 is at or above `high`, `medium` or `low`, whatever the score. A large pull
