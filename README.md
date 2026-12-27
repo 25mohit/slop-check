@@ -842,8 +842,9 @@ Thank you to everyone who has made slop-check better:
 [Siyan Zhao](https://github.com/loaff123),
 [Aiden](https://github.com/k48561276-a11y),
 [stefanraito](https://github.com/stefanraito),
-[Blazze](https://github.com/blazze-dev) and
-[Anay Shivhare](https://github.com/anaydev29).
+[Blazze](https://github.com/blazze-dev),
+[Anay Shivhare](https://github.com/anaydev29) and
+[ff66ccff](https://github.com/ff66ccff).
 
 Want your name here? Pick up a [good first issue](https://github.com/tisankanj/slop-check/labels/good%20first%20issue).
 If you have already contributed, starring the repo also helps other developers find it.
