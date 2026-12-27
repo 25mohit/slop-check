@@ -368,6 +368,8 @@ what the edit is for (`// Converted to use ...`), because `// Converted to UTC b
 we compare` describes the value.
 
 Why: the next reader needs to know what the code does, not what it used to do.
+The rule recognizes edit phrases such as `// Added error handling`, while leaving
+descriptions such as `// Fixed width string` and `// Modified UTF-8 encoding` alone.
 That history belongs in the commit message.
 
 ```js

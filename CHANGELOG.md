@@ -5,6 +5,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Fixed
+
+- Avoid flagging code descriptions whose second word ends in `ing` as change-history comments.
+
 ### Added
 
 - `--output <file>` saves the selected report and keeps the text findings in the job log
