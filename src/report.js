@@ -67,6 +67,17 @@ function baselineNote(result) {
   return [`Baseline hid ${result.baselined} ${result.baselined === 1 ? 'finding' : 'findings'}.`];
 }
 
+// The list `--report-unused-ignores` asks for. Empty when the run did not ask.
+export function formatUnusedIgnores(result) {
+  if (!result.unusedIgnores) return [];
+  if (result.unusedIgnores.length === 0) return ['No unused slop-check-ignore markers.'];
+  const rows = result.unusedIgnores.map(({ file, cell, line, marker, rules }) => {
+    const place = cell ? `${file} cell ${cell}, line ${line}` : `${file}:${line}`;
+    return `  ${[place, '', marker, ...rules].join(' ')}`;
+  });
+  return ['Unused slop-check-ignore markers and rule ids:', ...rows];
+}
+
 export function formatText(result, options) {
   const useColor = options.color;
   const fileWord = result.files === 1 ? 'file' : 'files';
@@ -90,6 +101,7 @@ export function formatText(result, options) {
     if (result.skippedLarge > 0) {
       out.push(`${result.skippedLarge} ${result.skippedLarge === 1 ? 'file' : 'files'} skipped: over 1 MiB.`);
     }
+    out.push(...formatUnusedIgnores(result));
     out.push('');
     return out.join('\n');
   }
@@ -139,6 +151,7 @@ export function formatText(result, options) {
   if (options.maxScore != null && overLimit) {
     out.push(paint(`Score ${result.score} is above the limit of ${options.maxScore}.`, 'red', useColor));
   }
+  out.push(...formatUnusedIgnores(result));
   out.push('');
   return out.join('\n');
 }
@@ -252,6 +265,7 @@ export function formatJson(result, options = {}) {
     files: result.files,
     skippedLarge: result.skippedLarge ?? 0,
     baselined: result.baselined,
+    unusedIgnores: result.unusedIgnores,
     addedLines: result.addedLines,
     findings: result.findings,
   };

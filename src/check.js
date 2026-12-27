@@ -72,6 +72,10 @@ const IGNORE_FILE_PATTERN = markerPattern('file');
 const IGNORE_START_PATTERN = markerPattern('start');
 const IGNORE_END_PATTERN = markerPattern('end');
 const IGNORE_NEXT_LINE_PATTERN = markerPattern('next-line');
+// A line marker works anywhere on its line, also in prose that names it. Only one that is written
+// like the others is reported as unused.
+const IGNORE_LINE_PATTERN = new RegExp(`${COMMENT_OPENER}${IGNORE_MARKER}(?![\\w-])`);
+const MARKER_COMMENT = new RegExp(`${COMMENT_OPENER}${IGNORE_MARKER}(?:-(?:file|start|end|next-line))?(?![\\w-]).*?(?:\\*/|--!?>|$)`, 'g');
 // A start and an end word on one line open no block, even when the end has no opener of its own.
 const IGNORE_END_WORD = new RegExp(`${IGNORE_MARKER}-end(?![\\w-])`);
 
@@ -102,9 +106,9 @@ export function ignoredRulesForFile(lines) {
   return ignored;
 }
 
-// Maps the number of each line inside a start/end block to what the block turns off. Blocks do
-// not nest: a second start inside a block does nothing, and the first end closes it. A block
-// with no end runs to the end of the file.
+// Maps the number of each line inside a start/end block to that block: the line of its start
+// marker and what it turns off. Blocks do not nest: a second start inside a block does nothing,
+// and the first end closes it. A block with no end runs to the end of the file.
 function findIgnoredBlocks(lines) {
   const blocks = new Map();
   let open = null;
@@ -117,7 +121,7 @@ function findIgnoredBlocks(lines) {
     if (hasEnd) {
       open = null;
     } else if (start) {
-      open = open || start;
+      open = open || { start: line.number, rules: start };
     } else if (open) {
       blocks.set(line.number, open);
     }
@@ -135,6 +139,60 @@ function findNextLineIgnored(lines) {
     }
   }
   return ignored;
+}
+
+// Every marker in the lines with its line, name, rules and the lines it covers. `hidesOwnLine` is
+// true for the file and start markers, which skip everything on the line they are written on.
+function listMarkers(lines) {
+  const markers = [];
+  const blocks = findIgnoredBlocks(lines);
+  for (const { number, text } of lines) {
+    const add = (name, rules, covers, options) => {
+      if (rules) markers.push({ line: number, name: `${IGNORE_MARKER}${name}`, rules, covers, ...options });
+    };
+    add('-file', readMarker(IGNORE_FILE_PATTERN, text), () => true, { wholeFile: true, hidesOwnLine: true });
+    if (!IGNORE_END_WORD.test(text)) {
+      add('-start', readMarker(IGNORE_START_PATTERN, text), (line) => blocks.get(line)?.start === number, { hidesOwnLine: true });
+    }
+    add('-next-line', readMarker(IGNORE_NEXT_LINE_PATTERN, text), (line) => line === number + 1);
+    if (IGNORE_LINE_PATTERN.test(text)) {
+      add('', ignoredRulesFor(text), (line) => line === number);
+    }
+  }
+  return markers;
+}
+
+function withoutMarkers(part) {
+  return { ...part, lines: part.lines.map((line) => ({ ...line, text: line.text.replace(MARKER_COMMENT, '') })) };
+}
+
+// The markers that hide no finding, and for a marker with rule ids the ids that hide none. `parts`
+// holds the file, or the cells of a notebook, which share their file markers. A finding that two
+// markers cover counts for both. An id of a rule that is off is left out, since the marker may be
+// needed when the rule is on.
+export function findUnusedIgnores(parts, enabled) {
+  const markers = parts.flatMap((part) => listMarkers(part.lines).map((marker) => ({ ...marker, part })));
+  if (markers.length === 0) {
+    return [];
+  }
+  // Some rules skip a line that ends in a comment, such as a `debugger;` with a marker behind it, so
+  // its finding shows only once the marker is gone. The lines are checked as written and without markers.
+  const findings = parts.flatMap((part) => [part, withoutMarkers(part)].flatMap((version) => (
+    checkFile({ ...version, skipMarkers: true }, enabled).map(({ rule, line }) => ({ rule, line, part }))
+  )));
+  const unused = [];
+  for (const { part, line, name, rules, covers, wholeFile, hidesOwnLine } of markers) {
+    if (hidesOwnLine && findings.some((finding) => finding.part === part && finding.line === line)) {
+      continue;
+    }
+    const covered = findings.filter((finding) => wholeFile || (finding.part === part && covers(finding.line)));
+    const hidden = new Set(covered.map((finding) => finding.rule));
+    const idle = rules === 'all' ? [] : [...rules].filter((id) => enabled.has(id) && !hidden.has(id));
+    if (rules === 'all' ? hidden.size === 0 : idle.length > 0) {
+      unused.push({ ...(part.cell && { cell: part.cell }), line, marker: name, rules: idle });
+    }
+  }
+  return unused;
 }
 
 const DOC_BLOCK_AFTER_CODE = /(?:^|[;{}),])\s*\/\*[*!]/;
@@ -734,12 +792,13 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
   // Markers are read from the whole file when the caller has it (`markerLines`), so a marker on
   // an unchanged line counts. `sourceLines` is separate: it only feeds the comment reader.
   const markerLines = file.markerLines || file.sourceLines || file.lines;
-  const fileIgnored = ignoredRulesForFile(markerLines);
+  const ignoreLines = file.skipMarkers ? [] : markerLines;
+  const fileIgnored = ignoredRulesForFile(ignoreLines);
   if (fileIgnored === 'all') {
     return [];
   }
-  const blocks = findIgnoredBlocks(markerLines);
-  const nextLine = findNextLineIgnored(markerLines);
+  const blocks = findIgnoredBlocks(ignoreLines);
+  const nextLine = findNextLineIgnored(ignoreLines);
   const enabled = fileIgnored ? new Set([...allEnabled].filter((id) => !fileIgnored.has(id))) : allEnabled;
 
   const info = {
@@ -763,7 +822,8 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
 
   for (let i = 0; i < file.lines.length; i += 1) {
     const line = file.lines[i];
-    const ignored = mergeIgnored(mergeIgnored(ignoredRulesFor(line.text), blocks.get(line.number)), nextLine.get(line.number));
+    const ownIgnored = file.skipMarkers ? null : ignoredRulesFor(line.text);
+    const ignored = mergeIgnored(mergeIgnored(ownIgnored, blocks.get(line.number)?.rules), nextLine.get(line.number));
     if (line.text.length > MAX_LINE_LENGTH || ignored === 'all') {
       continue;
     }

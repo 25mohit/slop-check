@@ -29,7 +29,7 @@ test('--version prints the package version', () => {
 test('--help lists every flag', () => {
   const { stdout, code } = run(tmpdir(), ['--help']);
   assert.equal(code, 0);
-  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--stdin', '--commit-msg', '--json', '--badge', '--format', '--max-score', '--fail-on', '--exit-zero', '--ignore', '--list-rules', '--explain', '--no-color', '--help', '--version']) {
+  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--report-unused-ignores', '--stdin', '--commit-msg', '--json', '--badge', '--format', '--max-score', '--fail-on', '--exit-zero', '--ignore', '--list-rules', '--explain', '--no-color', '--help', '--version']) {
     assert.ok(stdout.includes(flag), flag);
   }
 });
@@ -1219,4 +1219,43 @@ test('CLI supports A..B and A...B ranges and exits 2 on bad or incompatible rang
   }
   const withStdin = run(dir, ['--stdin', 'main..feat'], {}, 'diff --git a/a.js b/a.js\n');
   assert.equal(withStdin.code, 2);
+});
+
+test('--report-unused-ignores lists the markers that hide nothing (#386)', (t) => {
+  const dir = makeRepo(t);
+  mkdirSync(join(dir, 'src'));
+  commitFile(dir, 'src/u.js', 'save();\n// slop-check-ignore-next-line empty-catch\nsave();\n');
+  commitFile(dir, 'src/used.js', 'try { a(); } catch (e) {} // slop-check-ignore empty-catch\n');
+  const row = 'src/u.js:2  slop-check-ignore-next-line empty-catch';
+
+  const text = run(dir, ['--all', '--report-unused-ignores', '--max-score', '0']);
+  assert.equal(text.code, 0);
+  assert.ok(text.stdout.includes(`Unused slop-check-ignore markers and rule ids:\n  ${row}\n`), text.stdout);
+  assert.doesNotMatch(text.stdout, /used\.js/);
+
+  const json = run(dir, ['--all', '--json', '--report-unused-ignores']);
+  assert.deepEqual(JSON.parse(json.stdout).unusedIgnores, [
+    { file: 'src/u.js', line: 2, marker: 'slop-check-ignore-next-line', rules: ['empty-catch'] },
+  ]);
+  assert.ok(run(dir, ['--all', '--format', 'markdown', '--report-unused-ignores']).stdout.includes(row));
+  for (const output of [['--format', 'gitlab'], ['--format', 'sarif'], ['--badge']]) {
+    const { stdout, stderr } = run(dir, ['--all', ...output, '--report-unused-ignores']);
+    assert.ok(stderr.includes(row));
+    assert.equal(stdout, run(dir, ['--all', ...output]).stdout);
+  }
+
+  const without = run(dir, ['--all']).stdout;
+  assert.doesNotMatch(without, /Unused/);
+  assert.equal('unusedIgnores' in JSON.parse(run(dir, ['--all', '--json']).stdout), false);
+  const clean = run(dir, ['--all', '--report-unused-ignores', '--path', 'src/used.js']);
+  assert.match(clean.stdout, /No unused slop-check-ignore markers\./);
+});
+
+test('--report-unused-ignores needs --all (#386)', (t) => {
+  const dir = makeRepo(t);
+  for (const args of [[], ['--staged'], ['main']]) {
+    const { code, stderr } = run(dir, [...args, '--report-unused-ignores']);
+    assert.equal(code, 2);
+    assert.match(stderr, /--report-unused-ignores only works with --all/);
+  }
 });

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { enabledRules, loadConfig } from '../src/config.js';
 import { findRepoRoot, parseRange, SlopCheckError } from '../src/git.js';
-import { formatGitlab, formatJson, formatMarkdown, formatSarif, formatText } from '../src/report.js';
+import { formatGitlab, formatJson, formatMarkdown, formatSarif, formatText, formatUnusedIgnores } from '../src/report.js';
 import { RULES } from '../src/rules.js';
 import { runCheck } from '../src/run.js';
 import { badgeMarkdown } from '../src/score.js';
@@ -22,6 +22,7 @@ Options:
   --all                    check every tracked file
   --baseline <file>        with --all, hide findings recorded in a baseline
   --update-baseline <file> with --all, save the current findings as a baseline
+  --report-unused-ignores  with --all, list slop-check-ignore markers that hide nothing
   --no-untracked           skip untracked files in branch mode
   --stdin                  read a unified diff from standard input
   --json                   print JSON instead of text
@@ -47,6 +48,7 @@ const OPTIONS = {
   all: { type: 'boolean' },
   baseline: { type: 'string' },
   'update-baseline': { type: 'string' },
+  'report-unused-ignores': { type: 'boolean' },
   'no-untracked': { type: 'boolean' },
   stdin: { type: 'boolean' },
   json: { type: 'boolean' },
@@ -261,6 +263,10 @@ function main() {
     }
     throw new SlopCheckError('use only one of --staged, --all or --commit-msg');
   }
+  // A diff shows only some of the lines, so a marker that hides nothing in it may still be needed.
+  if (flags['report-unused-ignores'] && !flags.all) {
+    throw new SlopCheckError('--report-unused-ignores only works with --all');
+  }
   let commitMsgFile = null;
   if (flags['commit-msg']) {
     const files = inlineCommitMsg !== null ? [inlineCommitMsg, ...positionals] : positionals;
@@ -320,7 +326,7 @@ function main() {
   const result = runCheck({
     baseline: flags.baseline, updateBaseline: flags['update-baseline'],
     cwd: process.cwd(), mode, ref: positionals[0], commitMsg: commitMsgFile, config, diffText,
-    paths: flags.path, untracked: !flags['no-untracked'], notebooks: flags.format !== 'gitlab' && flags.format !== 'sarif',
+    reportUnusedIgnores: flags['report-unused-ignores'], paths: flags.path, untracked: !flags['no-untracked'], notebooks: flags.format !== 'gitlab' && flags.format !== 'sarif',
   });
   for (const warning of result.notebookWarnings || []) {
     process.stderr.write(`slop-check: warning: ${warning}\n`);
@@ -348,6 +354,12 @@ function main() {
   const isTextReport = !flags.format && !flags.json && !flags.badge;
   if (scoreLimitHit && !isTextReport) {
     process.stderr.write(`slop-check: score ${result.score} is above --max-score ${maxScore}\n`);
+  }
+  // These outputs have no place for the list.
+  if (flags.badge || flags.format === 'gitlab' || flags.format === 'sarif') {
+    for (const line of formatUnusedIgnores(result)) {
+      process.stderr.write(`${line}\n`);
+    }
   }
 
   if (flags.format === 'gitlab') {
