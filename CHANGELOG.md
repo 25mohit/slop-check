@@ -18,6 +18,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   paths outside the repository, and loops exit 2
   ([#440](https://github.com/tisankanj/slop-check/pull/440), [@monchorox](https://github.com/monchorox)).
 
+### Fixed
+
+- Markdown reports omit the command-line badge hint while keeping the badge itself.
+
 ## [1.9.0] - 2026-12-27
 
 ### Added
