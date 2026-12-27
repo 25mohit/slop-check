@@ -61,7 +61,7 @@ outputs:
   low:
     description: The number of low findings.
   passed:
-    description: Whether the run passed the max-score and fail-on gates.
+    description: true or false, whether the run passed the max-score and fail-on gates.
 runs:
   using: node24
   main: src/action-main.js

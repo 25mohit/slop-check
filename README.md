@@ -144,11 +144,12 @@ on the [GitHub Marketplace](https://github.com/marketplace/actions/slop-check).
 | `github-token` | `github.token` | Token used for the comment. |
 
 Outputs: `score`, `findings` (the number of findings), `label` (for example
-`Mostly human`), `high`, `medium`, `low`, and `passed` (whether the run passed
-the `max-score` and `fail-on` gates). When `sarif-file` is set, it also contains
-the absolute path of the report. Give the step an `id`, such as `id: slop`, to read them in later
-steps as `${{ steps.slop.outputs.score }}`. Pull requests from forks get a
-read-only token, so they get the job summary but no comment.
+`Mostly human`) and, when `sarif-file` is set, `sarif-file` (the absolute path of the report).
+Newer than v1.8.0: `high`, `medium` and `low` (the number of findings of each level) and `passed`
+(`true` or `false`, after `max-score` and `fail-on`). Give the step an `id`, such as `id: slop`, to
+read them in later steps as `${{ steps.slop.outputs.score }}`. A later step runs after a failed check only
+with a condition such as `if: always() && steps.slop.outputs.high > 0`. After a usage or Git error the outputs
+are empty. Pull requests from forks get a read-only token, so they get the job summary but no comment.
 
 On `push`, a branch other than the default branch is compared with its merge base with
 the default branch, so every push scores the whole branch, not only the new commits.
