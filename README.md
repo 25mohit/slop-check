@@ -75,6 +75,7 @@ then run `slop-check`.
 npx @tisankan/slop-check --all       # every tracked file
 npx @tisankan/slop-check --staged    # staged changes, for a git hook
 npx @tisankan/slop-check develop     # compare with another base
+npx @tisankan/slop-check main..feat  # check a commit range without checking out feat
 ```
 
 ## What's your repo's slop score?
@@ -536,6 +537,7 @@ and the wrapper) avoids that.
 
 ```text
 slop-check [base]          check the current branch against base
+slop-check <A>..<B>        check the commits from the merge base of A and B up to B
   --staged                 check staged changes only
   --commit-msg <file>      check a commit message file (for a commit-msg hook)
   --all                    check every tracked file
@@ -582,12 +584,16 @@ is at or above `high`, `medium` or `low`, whatever the score. A large pull
 request can hold one empty `catch` and still score under any limit a team
 picks; `--fail-on high` catches that case, and leaves the low rules alone.
 
+A range such as `main..feat` works without checking out `feat`. `main...feat` means the same. The files,
+the markers in them and `.gitattributes` (with Git 2.41 or later) are read from `feat`, but `.slopcheckrc.json` is read from
+the working tree.
+
 Exit codes: `0` done, `1` score above `--max-score` or a finding at or above `--fail-on`, `2` usage, git error, or a broken `.slopcheckrc.json`.
 Use `--exit-zero` to turn exit 1 into 0 for one run. The report still shows which
 limits failed, `passed` stays `false` in JSON, and errors still exit 2.
 
 `--json` prints `{ score, label, maxScore, failOn, passed, base, mode, files, skippedLarge, addedLines, findings }`,
-and `baselined`, the number of hidden findings, when a baseline is read.
+`baselined`, the number of hidden findings, when a baseline is read, and `range` when you give one.
 `maxScore` is the active score limit (`number` or `null`), `failOn` is the active severity
 level (`"high"`, `"medium"`, `"low"` or `null`), and `passed` is `true` when the score does
 not exceed `maxScore` and no finding is at or above `failOn`. Each finding has `rule`, `weight`, `message`, and either `file`
