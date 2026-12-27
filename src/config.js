@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { isBaselinePath } from './baseline.js';
 import { RULES } from './rules.js';
 
-const CONFIG_FILE = '.slopcheckrc.json';
+export const CONFIG_FILE = '.slopcheckrc.json';
 
 export const KNOWN_KEYS = ['rules', 'ignore', 'overrides', 'maxScore', 'failOn', 'baseline'];
 // Allowed so a config can point at schema/slopcheckrc.schema.json for editor completion.

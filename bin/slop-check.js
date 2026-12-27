@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { enabledRules, loadConfig, loadConfigFile } from '../src/config.js';
+import { CONFIG_FILE, enabledRules, loadConfig, loadConfigFile } from '../src/config.js';
 import { findRepoRoot, parseRange, SlopCheckError } from '../src/git.js';
-import { formatGitlab, formatJson, formatMarkdown, formatSarif, formatText } from '../src/report.js';
+import { formatAnnotations, formatGitlab, formatJson, formatMarkdown, formatSarif, formatText } from '../src/report.js';
 import { RULES } from '../src/rules.js';
 import { runCheck } from '../src/run.js';
 import { badgeMarkdown } from '../src/score.js';
@@ -25,9 +25,10 @@ Options:
   --update-baseline <file> with --all, save the current findings as a baseline
   --no-untracked           skip untracked files in branch mode
   --stdin                  read a unified diff from standard input
+  --quiet                  print nothing when there are no findings
   --json                   print JSON instead of text
   --badge                  print a README badge for this score
-  --format <name>          print a report in gitlab, sarif or markdown format
+  --format <name>          print a report in gitlab, github, sarif or markdown format
   --max-score <n>          exit 1 if the score is above n
   --fail-on <level>        exit 1 if a finding is at or above high, medium or low
   --exit-zero              report failed limits but exit 0
@@ -35,6 +36,7 @@ Options:
   --ignore <glob>          skip paths matching glob (repeatable)
   --path <path>            check only this file or folder, or a glob (repeatable)
   --list-rules             print every rule with its weight and status (supports --json)
+  --init                   create a starter .slopcheckrc.json in the repository root
   --explain <rule>         explain a rule with examples
   --no-color               disable colour (also set by NO_COLOR)
                            Non-empty FORCE_COLOR enables colour in pipes
@@ -51,6 +53,7 @@ const OPTIONS = {
   'update-baseline': { type: 'string' },
   'no-untracked': { type: 'boolean' },
   stdin: { type: 'boolean' },
+  quiet: { type: 'boolean' },
   json: { type: 'boolean' },
   badge: { type: 'boolean' },
   format: { type: 'string' },
@@ -60,6 +63,7 @@ const OPTIONS = {
   config: { type: 'string' },
   ignore: { type: 'string', multiple: true },
   path: { type: 'string', multiple: true },
+  init: { type: 'boolean' },
   'list-rules': { type: 'boolean' },
   explain: { type: 'string' },
   'no-color': { type: 'boolean' },
@@ -86,6 +90,25 @@ function loadConfigIfInRepo() {
   } catch {
     return loadConfig(process.cwd());
   }
+}
+
+function initConfig() {
+  const file = join(findRepoRoot(process.cwd()), CONFIG_FILE);
+  const config = {
+    $schema: `https://raw.githubusercontent.com/tisankanj/slop-check/v${readVersion()}/schema/slopcheckrc.schema.json`,
+    rules: {},
+    ignore: [],
+    failOn: 'high',
+  };
+  try {
+    writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`, { flag: 'wx' });
+  } catch (error) {
+    if (error.code === 'EEXIST') {
+      throw new SlopCheckError(`${file} already exists`);
+    }
+    throw new SlopCheckError(`could not write ${file}: ${error.message}`);
+  }
+  return `created ${file}\n`;
 }
 
 function loadNamedConfig(file) {
@@ -256,6 +279,13 @@ function main() {
     process.stdout.write(`${readVersion()}\n`);
     return 0;
   }
+  if (flags.init) {
+    if (flags.config !== undefined) {
+      throw new SlopCheckError('--init cannot be used with --config');
+    }
+    process.stdout.write(initConfig());
+    return 0;
+  }
   const namedConfig = flags.config === undefined ? null : loadNamedConfig(flags.config);
   if (flags['list-rules']) {
     if (namedConfig) {
@@ -304,11 +334,14 @@ function main() {
   } else if (positionals.length === 1) {
     parseRange(positionals[0]);
   }
-  if (flags.format !== undefined && flags.format !== 'gitlab' && flags.format !== 'sarif' && flags.format !== 'markdown') {
-    throw new SlopCheckError(`unknown --format "${flags.format}". Use --format gitlab, --format sarif or --format markdown.`);
+  if (flags.format !== undefined && flags.format !== 'gitlab' && flags.format !== 'github' && flags.format !== 'sarif' && flags.format !== 'markdown') {
+    throw new SlopCheckError(`unknown --format "${flags.format}". Use --format gitlab, --format github, --format sarif or --format markdown.`);
   }
   if (flags.format && (flags.json || flags.badge)) {
     throw new SlopCheckError('use only one of --format, --json and --badge');
+  }
+  if (flags.quiet && (flags.format || flags.json || flags.badge)) {
+    throw new SlopCheckError('--quiet cannot be combined with --json, --badge or --format');
   }
 
   const flagMaxScore = parseMaxScore(flags['max-score']);
@@ -343,7 +376,8 @@ function main() {
   const result = runCheck({
     baseline: flags.baseline, updateBaseline: flags['update-baseline'],
     cwd: process.cwd(), mode, ref: positionals[0], commitMsg: commitMsgFile, config, diffText,
-    paths: flags.path, untracked: !flags['no-untracked'], notebooks: flags.format !== 'gitlab' && flags.format !== 'sarif',
+    paths: flags.path, untracked: !flags['no-untracked'],
+    notebooks: flags.format !== 'gitlab' && flags.format !== 'github' && flags.format !== 'sarif',
   });
   for (const warning of result.notebookWarnings || []) {
     process.stderr.write(`slop-check: warning: ${warning}\n`);
@@ -375,6 +409,10 @@ function main() {
 
   if (flags.format === 'gitlab') {
     process.stdout.write(formatGitlab(result));
+  } else if (flags.format === 'github') {
+    for (const line of formatAnnotations(result.findings, 'Run slop-check without --format to see the rest.')) {
+      process.stdout.write(`${line}\n`);
+    }
   } else if (flags.format === 'sarif') {
     process.stdout.write(formatSarif(result, { version: readVersion() }));
   } else if (flags.format === 'markdown') {
@@ -383,7 +421,7 @@ function main() {
     process.stdout.write(formatJson(result, { maxScore, failOn, passed }));
   } else if (flags.badge) {
     process.stdout.write(`${badgeMarkdown(result.score, result.color)}\n`);
-  } else {
+  } else if (!flags.quiet || result.findings.length > 0) {
     const color = !flags['no-color'] && !process.env.NO_COLOR &&
       Boolean(process.stdout.isTTY || process.env.FORCE_COLOR);
     process.stdout.write(formatText(result, { color, maxScore, passed, scoreLimitHit }));
