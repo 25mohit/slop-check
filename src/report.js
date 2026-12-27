@@ -149,16 +149,12 @@ export function formatText(result, options) {
   return out.join('\n');
 }
 
-// GitHub shows 10 annotations per level per step. The Action reserves two errors for
-// max-score and fail-on messages, so its high-finding limit is eight.
+// GitHub shows 10 annotations per level per step. Two errors are kept free, because the Action
+// also prints one for max-score and one for fail-on.
 const ANNOTATION_LIMITS = { high: 8, medium: 10, low: 10 };
 const ANNOTATION_COMMANDS = { high: 'error', medium: 'warning', low: 'notice' };
 
-function annotationSeverity(finding) {
-  return finding.weight >= 5 ? 'high' : finding.weight >= 3 ? 'medium' : 'low';
-}
-
-function escapeMessage(value) {
+export function escapeMessage(value) {
   return String(value)
     .replaceAll('%', '%25')
     .replaceAll('\r', '%0D')
@@ -195,15 +191,15 @@ function ruleDocUrl(rule) {
   return `${docsUrl()}#${encodeURIComponent(rule)}`;
 }
 
-export function formatAnnotations(findings, options = {}) {
+// The Action and `--format github` print the same lines. Only `restHint`, the text about the findings
+// that were left out, differs, since the command line has no job summary.
+export function formatAnnotations(findings, restHint = 'See the job summary for the rest.') {
   const fileFindings = findings.filter((finding) => finding.file && Number.isInteger(finding.line));
   fileFindings.sort(byWeightThenLocation);
   const lines = [];
-  const remaining = { ...ANNOTATION_LIMITS, ...options.limits };
-  const maxAnnotations = options.maxAnnotations ?? Infinity;
+  const remaining = { ...ANNOTATION_LIMITS };
   for (const finding of fileFindings) {
-    if (lines.length >= maxAnnotations) break;
-    const level = annotationSeverity(finding);
+    const level = severityOf(finding);
     if (remaining[level] === 0) continue;
     remaining[level] -= 1;
     const file = escapeProperty(finding.file);
@@ -212,8 +208,7 @@ export function formatAnnotations(findings, options = {}) {
     lines.push(`::${ANNOTATION_COMMANDS[level]} file=${file},line=${finding.line},title=${title}::${message}`);
   }
   if (lines.length < fileFindings.length) {
-    const truncationNote = options.truncationNote ?? 'See the job summary for the rest.';
-    lines.push(`slop-check: Annotated ${lines.length} of ${fileFindings.length} file findings. ${truncationNote}`);
+    lines.push(`slop-check: Annotated ${lines.length} of ${fileFindings.length} file findings. ${restHint}`);
   }
   return lines;
 }

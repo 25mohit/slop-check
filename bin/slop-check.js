@@ -380,13 +380,8 @@ function main() {
   if (flags.format === 'gitlab') {
     process.stdout.write(formatGitlab(result));
   } else if (flags.format === 'github') {
-    const lines = formatAnnotations(result.findings, {
-      limits: { high: 10, medium: 10, low: 10 },
-      maxAnnotations: 10,
-      truncationNote: 'The remaining findings are not shown.',
-    });
-    if (lines.length > 0) {
-      process.stdout.write(`${lines.join('\n')}\n`);
+    for (const line of formatAnnotations(result.findings, 'Run slop-check without --format to see the rest.')) {
+      process.stdout.write(`${line}\n`);
     }
   } else if (flags.format === 'sarif') {
     process.stdout.write(formatSarif(result, { version: readVersion() }));

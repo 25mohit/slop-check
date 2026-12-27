@@ -609,19 +609,16 @@ and `line` or `commit`.
 
 ## GitHub Actions annotations
 
-`--format github` prints file findings as GitHub Actions workflow commands, using
-`error` for high findings, `warning` for medium findings and `notice` for low
-findings. The command prints at most 10 annotations, in the same order and with
-the same escaping as the GitHub Action. Findings without a file and line, and
-Jupyter notebook findings, are left out because GitHub cannot attach those
-annotations to file lines. If more than 10 file findings are available, the
-output says how many were shown and that the remaining findings are not shown.
+`--format github` prints the same annotations as the [Action](#github-action-check-every-pull-request), for a workflow that runs slop-check
+in a step of its own:
 
 ```yaml
-- run: npx @tisankan/slop-check origin/main --format github
+- run: npx @tisankan/slop-check origin/main --format github --fail-on high
 ```
 
-The format prints nothing on standard output when there are no file findings.
+High findings are errors, medium ones warnings and low ones notices. GitHub shows only a few per step, so it prints
+at most 8 high, 10 medium and 10 low ones, and one line says how many were left out. Findings in commit messages and
+notebooks have no line in a file, so they are not in this output. With no file findings it prints nothing. Newer than v1.8.0.
 
 ## GitLab Code Quality report
 

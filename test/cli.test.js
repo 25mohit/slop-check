@@ -209,8 +209,19 @@ test('--format github limits annotations and reports omitted findings', (t) => {
   const annotations = stdout.match(/^::(?:error|warning|notice) file=.*$/gm) || [];
   assert.equal(code, 0);
   assert.equal(annotations.length, 10);
-  assert.match(stdout, /slop-check: Annotated 10 of 12 file findings\. The remaining findings are not shown\./);
+  assert.match(stdout, /slop-check: Annotated 10 of 12 file findings\. Run slop-check without --format to see the rest\./);
   assert.doesNotMatch(stdout, /job summary/);
+});
+
+test('--format github prints the same annotations as the Action when both are cut (#376)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'many.js', `${'debugger;\n'.repeat(12)}${'try { a(); } catch (e) {}\n'.repeat(9)}`);
+  const isAnnotation = (line) => line.startsWith('::');
+  const action = formatAnnotations(runCheck({ cwd: dir, mode: 'all' }).findings).filter(isAnnotation);
+  const { stdout } = run(dir, ['--all', '--format', 'github']);
+  assert.deepEqual(stdout.split('\n').filter(isAnnotation), action);
+  assert.equal(action.filter((line) => line.startsWith('::error')).length, 8);
+  assert.equal(action.filter((line) => line.startsWith('::warning')).length, 10);
 });
 
 test('--format github prints nothing when there are no findings', (t) => {

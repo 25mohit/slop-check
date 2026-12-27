@@ -4,7 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { formatAnnotations, runAction } from '../src/action.js';
+import { runAction } from '../src/action.js';
+import { formatAnnotations } from '../src/report.js';
 import { runCheck } from '../src/run.js';
 import { commitFile, git, makeDirtyBranch, makeTempDir } from './helpers.js';
 
