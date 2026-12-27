@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { CONFIG_FILE, enabledRules, loadConfig } from '../src/config.js';
+import { CONFIG_FILE, enabledRules, loadConfig, loadConfigFile } from '../src/config.js';
 import { findRepoRoot, parseRange, SlopCheckError } from '../src/git.js';
 import { formatAnnotations, formatGitlab, formatJson, formatMarkdown, formatSarif, formatText } from '../src/report.js';
 import { RULES } from '../src/rules.js';
@@ -32,6 +32,7 @@ Options:
   --max-score <n>          exit 1 if the score is above n
   --fail-on <level>        exit 1 if a finding is at or above high, medium or low
   --exit-zero              report failed limits but exit 0
+  --config <file>          read this config file, not .slopcheckrc.json in the root
   --ignore <glob>          skip paths matching glob (repeatable)
   --path <path>            check only this file or folder, or a glob (repeatable)
   --list-rules             print every rule with its weight and status (supports --json)
@@ -59,6 +60,7 @@ const OPTIONS = {
   'max-score': { type: 'string' },
   'fail-on': { type: 'string' },
   'exit-zero': { type: 'boolean' },
+  config: { type: 'string' },
   ignore: { type: 'string', multiple: true },
   path: { type: 'string', multiple: true },
   init: { type: 'boolean' },
@@ -109,8 +111,24 @@ function initConfig() {
   return `created ${file}\n`;
 }
 
-function listRules(json) {
-  const enabled = enabledRules(loadConfigIfInRepo());
+function loadNamedConfig(file) {
+  if (file === '') {
+    throw new SlopCheckError('--config needs a config file');
+  }
+  return loadConfigFile(resolve(process.cwd(), file), file);
+}
+
+function printConfigProblems(config) {
+  for (const warning of config.warnings) {
+    process.stderr.write(`slop-check: warning: ${warning}\n`);
+  }
+  for (const error of config.errors) {
+    process.stderr.write(`slop-check: error: ${error}\n`);
+  }
+}
+
+function listRules(json, config) {
+  const enabled = enabledRules(config);
   if (json) {
     const version = readVersion();
     const rules = RULES.map(({ id, weight, message }) => ({
@@ -162,7 +180,7 @@ function parseMaxScore(value) {
   return number;
 }
 
-const VALUE_OPTIONS = new Set(['--max-score', '--ignore', '--fail-on', '--baseline', '--update-baseline']);
+const VALUE_OPTIONS = new Set(['--max-score', '--config', '--ignore', '--fail-on', '--baseline', '--update-baseline']);
 
 // `--commit-msg` takes the file as a positional so pre-commit can run
 // `slop-check --commit-msg <user-args...> <file>`, while still allowing
@@ -262,11 +280,21 @@ function main() {
     return 0;
   }
   if (flags.init) {
+    if (flags.config !== undefined) {
+      throw new SlopCheckError('--init cannot be used with --config');
+    }
     process.stdout.write(initConfig());
     return 0;
   }
+  const namedConfig = flags.config === undefined ? null : loadNamedConfig(flags.config);
   if (flags['list-rules']) {
-    process.stdout.write(listRules(flags.json));
+    if (namedConfig) {
+      printConfigProblems(namedConfig);
+      if (namedConfig.errors.length > 0) {
+        return 2;
+      }
+    }
+    process.stdout.write(listRules(flags.json, namedConfig || loadConfigIfInRepo()));
     return 0;
   }
   if (flags.explain !== undefined) {
@@ -319,17 +347,14 @@ function main() {
   const flagMaxScore = parseMaxScore(flags['max-score']);
   const flagFailOn = parseFailOn(flags['fail-on']);
   let config;
-  if (flags['commit-msg'] || flags.stdin) {
+  if (namedConfig) {
+    config = namedConfig;
+  } else if (flags['commit-msg'] || flags.stdin) {
     config = loadConfigIfInRepo();
   } else {
     config = loadConfig(findRepoRoot(process.cwd()));
   }
-  for (const warning of config.warnings) {
-    process.stderr.write(`slop-check: warning: ${warning}\n`);
-  }
-  for (const error of config.errors) {
-    process.stderr.write(`slop-check: error: ${error}\n`);
-  }
+  printConfigProblems(config);
   if (config.errors.length > 0) {
     return 2;
   }

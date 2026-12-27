@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `--config <file>` reads that config file in place of the `.slopcheckrc.json` in the repository root,
+  also with `--list-rules`. A missing file exits 2
+  ([#432](https://github.com/tisankanj/slop-check/pull/432), [@Amaann190](https://github.com/Amaann190)).
 - `--quiet` prints nothing when a run has no findings, for example in a Git hook. Warnings and errors
   stay on stderr
   ([#431](https://github.com/tisankanj/slop-check/pull/431), [@ff66ccff](https://github.com/ff66ccff)).
