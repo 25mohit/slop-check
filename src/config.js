@@ -11,6 +11,10 @@ export const KNOWN_KEYS = ['extends', 'rules', 'ignore', 'overrides', 'maxScore'
 // Allowed so a config can point at schema/slopcheckrc.schema.json for editor completion.
 export const ALLOWED_KEYS = ['$schema'];
 const OVERRIDE_KEYS = ['files', 'rules'];
+const MAX_BASE_FILES = 100;
+// The native version gives the name on disk, so `A.json` and `a.json` are one file on a disk
+// that ignores letter case.
+const realPathOf = realpathSync.native;
 
 export const DEFAULT_IGNORE = [
   '**/node_modules/**',
@@ -320,14 +324,14 @@ export function loadConfig(rootDir) {
 // the caller asked for it by name. `name` is what errors and warnings call the file.
 export function loadConfigFile(path, name, rootDir) {
   const parts = [];
-  addConfigFile(resolve(path), name, { rootDir, open: new Map(), seen: new Set(), parts });
+  addConfigFile(resolve(path), name, { rootDir, open: new Map(), seen: new Set(), stopped: false, parts });
   return mergeConfigs(parts.reverse());
 }
 
 // Adds a config file to `parts`, then the files it extends, the last one first. In this order
 // the first visit to a file is the one that wins, so a file that many others extend is read
 // once. A pull request controls these files, and one read per path to a file can take
-// exponential time.
+// exponential time. For the same reason loading stops at the first loop and at too many files.
 function addConfigFile(path, name, state) {
   const { config, extendPaths } = readConfigFile(path, name);
   state.parts.push(config);
@@ -335,11 +339,14 @@ function addConfigFile(path, name, state) {
     return;
   }
 
-  const folder = realpathSync(dirname(path));
+  const folder = realPathOf(dirname(path));
   state.root ??= baseFileRoot(folder, state.rootDir);
-  const realPath = realpathSync(path);
+  const realPath = realPathOf(path);
   state.open.set(realPath, name);
   for (const entry of [...extendPaths].reverse()) {
+    if (state.stopped) {
+      break;
+    }
     const base = findBaseFile(entry, folder, name, state.root, config.errors);
     if (!base) {
       continue;
@@ -348,9 +355,11 @@ function addConfigFile(path, name, state) {
       const files = [...state.open.keys()];
       const chain = [...state.open.values()].slice(files.indexOf(base.path));
       config.errors.push(`config extends loop: ${[...chain, base.name].join(' -> ')}`);
-      continue;
-    }
-    if (!state.seen.has(base.path)) {
+      state.stopped = true;
+    } else if (state.seen.size === MAX_BASE_FILES && !state.seen.has(base.path)) {
+      config.errors.push(`"extends" in ${name} brings in more than ${MAX_BASE_FILES} base files`);
+      state.stopped = true;
+    } else if (!state.seen.has(base.path)) {
       state.seen.add(base.path);
       addConfigFile(base.path, base.name, state);
     }
@@ -361,7 +370,7 @@ function addConfigFile(path, name, state) {
 // Base files must stay inside the repository. A --config file kept outside it can only
 // extend files in its own folder.
 function baseFileRoot(folder, rootDir) {
-  const root = rootDir ? realpathSync(rootDir) : folder;
+  const root = rootDir ? realPathOf(rootDir) : folder;
   return isWithinRoot(root, folder) ? root : folder;
 }
 
@@ -376,7 +385,7 @@ function findBaseFile(entry, folder, name, root, errors) {
   const baseName = relative(root, candidate).split(sep).join('/') || entry;
   let path;
   try {
-    path = realpathSync(candidate);
+    path = realPathOf(candidate);
   } catch (error) {
     errors.push(`could not read ${baseName}: ${error.message}`);
     return null;
