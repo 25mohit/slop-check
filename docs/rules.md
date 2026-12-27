@@ -468,7 +468,9 @@ Catches a variable whose name ends in `SECRET`, `PASSWORD`, `TOKEN`, `API_KEY`,
 `PRIVATE_KEY` or `SECRET_KEY` when a non-empty string literal is the fallback. The
 report does not print the fallback. `TOKEN_TTL` and `PASSWORD_MIN_LENGTH` do not count.
 Empty strings, `null` and `undefined` are not flagged, because the app can check for them.
-A line that `placeholder-value` already flags gives one finding.
+Python's `or 'x'` and Ruby's `ENV.fetch('NAME') { 'x' }` count too. A comment, or a message
+that only names the code, does not.
+A template value such as `'changeme'` belongs to `placeholder-value`, also when that rule is off.
 
 Why: when the variable is missing in production, the app starts anyway and signs its tokens
 with a word that is in the repository.

@@ -1231,6 +1231,38 @@ describe('secret-fallback', () => {
     assertClean('secret-fallback', 'a.py', "os.environ.get('PASSWORD_MIN_LENGTH', '8')");
     assertClean('secret-fallback', 'a.js', "// process.env.JWT_SECRET || 'x'");
   });
+  test('flags the other spellings of a fallback', () => {
+    assertFlags('secret-fallback', 'a.js', 'const secret = process.env.JWT_SECRET || `dev`;');
+    assertFlags('secret-fallback', 'a.ts', "const secret = process.env.JWT_SECRET! || 'dev';");
+    assertFlags('secret-fallback', 'a.js', "const secret = process.env?.['JWT_SECRET'] ?? 'dev';");
+    assertFlags('secret-fallback', 'a.js', "const auth = `Bearer ${process.env.API_TOKEN || 'dev'}`;");
+    assertFlags('secret-fallback', 'a.py', "key = os.environ.get('SECRET_KEY') or 'dev'");
+    assertFlags('secret-fallback', 'a.py', "key = getenv('SECRET_KEY', default='dev')");
+    assertFlags('secret-fallback', 'a.rb', "key = ENV.fetch('API_TOKEN') { 'dev' }");
+    assertFlags('secret-fallback', 'a.rb', "ENV['API_TOKEN'] ||= 'dev'");
+    assertFlags('secret-fallback', 'a.js', "process.env.JWT_SECRET ??= 'dev';");
+    assertClean('secret-fallback', 'a.js', 'const secret = process.env.JWT_SECRET || ``;');
+    assertClean('secret-fallback', 'a.py', "key = os.environ.get('SECRET_KEY') or ''");
+    assertClean('secret-fallback', 'a.rb', "key = ENV.fetch('API_TOKEN') { raise 'API_TOKEN is not set' }");
+  });
+  test('leaves a trailing comment and a message that only names the code alone', () => {
+    assertClean('secret-fallback', 'a.js', "load(); // was process.env.JWT_SECRET || 'dev'");
+    assertClean('secret-fallback', 'a.py', "load()  # was os.getenv('SECRET_KEY', 'dev')");
+    assertClean('secret-fallback', 'a.js', 'fail("do not write process.env.JWT_SECRET || \'dev\'");');
+    assertClean('secret-fallback', 'a.js', 'fail("{ process.env.JWT_SECRET || \'dev\' }");');
+    assertClean('secret-fallback', 'a.js', "fail(`do not write process.env.JWT_SECRET || 'dev'`);");
+    assertClean('secret-fallback', 'a.js', "load(/* process.env.JWT_SECRET || 'dev' */);");
+  });
+  test('finds the code next to a comment or a message, also when they hold the same text', () => {
+    assertFlags('secret-fallback', 'a.js', "sign(/* don't log */ process.env.JWT_SECRET || 'dev');");
+    assertFlags('secret-fallback', 'a.js', "const secret = process.env.JWT_SECRET || 'dev'; // was process.env.JWT_SECRET || 'dev'");
+    assertFlags('secret-fallback', 'a.js', "log(\"process.env.JWT_SECRET || 'x'\"); use(process.env.JWT_SECRET || 'dev');");
+    assertFlags('secret-fallback', 'a.rb', 'auth = "Bearer #{ENV[\'API_TOKEN\'] || \'dev\'}"');
+  });
+  test('leaves a fallback that is not written in the code alone', () => {
+    assertClean('secret-fallback', 'a.js', 'const secret = process.env.JWT_SECRET || `${config.secret}`;');
+    assertClean('secret-fallback', 'a.rb', 'key = ENV["API_TOKEN"] || "#{config.token}"');
+  });
   test('leaves tests and examples alone, and gives one finding for a placeholder value', () => {
     assertClean('secret-fallback', 'test/a.js', "const secret = process.env.JWT_SECRET || 'x';");
     assertClean('secret-fallback', 'examples/a.js', "const secret = process.env.JWT_SECRET || 'x';");
