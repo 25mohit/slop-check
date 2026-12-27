@@ -119,7 +119,14 @@ function loadNamedConfig(file) {
   if (file === '') {
     throw new SlopCheckError('--config needs a config file');
   }
-  return loadConfigFile(resolve(process.cwd(), file), file);
+  let repoRoot;
+  try {
+    repoRoot = findRepoRoot(process.cwd());
+  } catch {
+    // --stdin and --list-rules work outside a repository. The config's folder is the limit then.
+    repoRoot = undefined;
+  }
+  return loadConfigFile(resolve(process.cwd(), file), file, repoRoot);
 }
 
 function printConfigProblems(config) {

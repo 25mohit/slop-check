@@ -9,6 +9,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 - `--stats` groups findings by rule and lists the ten files with the most points.
   With `--json` it adds `stats` alongside the full list of findings.
+- `extends` in `.slopcheckrc.json` (and `--config` files) loads a base config path or list of paths
+  relative to the config file inside the repository. The local file wins key by key, `rules` merge
+  rule by rule, and `ignore` and `overrides` lists are joined. Missing or broken base files,
+  paths outside the repository, and loops exit 2.
 
 ## [1.9.0] - 2026-12-27
 
