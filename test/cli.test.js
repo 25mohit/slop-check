@@ -32,7 +32,7 @@ test('--version prints the package version', () => {
 test('--help lists every flag', () => {
   const { stdout, code } = run(tmpdir(), ['--help']);
   assert.equal(code, 0);
-  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--report-unused-ignores', '--stdin', '--commit-msg', '--quiet', '--stats', '--json', '--badge', '--format', '--max-score', '--fail-on', '--exit-zero', '--config', '--ignore', '--list-rules', '--init', '--explain', '--no-color', '--help', '--version']) {
+  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--report-unused-ignores', '--stdin', '--commit-msg', '--quiet', '--stats', '--json', '--badge', '--format', '--output', '--max-score', '--fail-on', '--exit-zero', '--config', '--ignore', '--list-rules', '--init', '--explain', '--no-color', '--help', '--version']) {
     assert.ok(stdout.includes(flag), flag);
   }
 });
@@ -237,6 +237,50 @@ test('an unknown flag exits 2', () => {
   const { code, stderr } = run(tmpdir(), ['--nope']);
   assert.equal(code, 2);
   assert.match(stderr, /^slop-check: /);
+});
+
+test('--output writes SARIF in the current folder and keeps the text log on a failed limit', (t) => {
+  const dir = join(makeDirtyBranch(t), 'reports');
+  mkdirSync(dir);
+  const args = ['--max-score', '0'];
+  const plain = run(dir, args);
+  const result = run(dir, [...args, '--format', 'sarif', '--output', 'slop.sarif']);
+  assert.equal(result.code, 1);
+  assert.equal(result.stdout, plain.stdout);
+  assert.equal(result.stderr, plain.stderr);
+  const sarif = JSON.parse(readFileSync(join(dir, 'slop.sarif'), 'utf8'));
+  assert.ok(sarif.runs[0].results.length > 0);
+});
+
+test('--output saves the selected report and keeps color on the terminal only', (t) => {
+  const dir = makeDirtyBranch(t);
+  const file = join(makeTempDir(t, 'slop-check-reports-'), 'report.txt');
+  const forced = { FORCE_COLOR: '1' };
+  const log = run(dir, [], forced).stdout;
+  for (const args of [[], ['--json'], ['--badge'], ['--format', 'gitlab'], ['--format', 'github'], ['--format', 'markdown']]) {
+    const expected = run(dir, args).stdout;
+    const result = run(dir, [...args, `--output=${file}`], forced);
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(result.stdout, log);
+    assert.equal(readFileSync(file, 'utf8'), expected);
+  }
+});
+
+test('--output skips its previous untracked report but still checks other untracked files', (t) => {
+  const dir = makeDirtyBranch(t);
+  writeFileSync(join(dir, 'other.js'), 'try { run(); } catch (e) {}\n');
+  const args = ['--max-score', '0', '--output', 'report.txt'];
+  const first = run(dir, args);
+  assert.equal(first.code, 1);
+  assert.match(first.stdout, /other\.js/);
+  assert.deepEqual(run(dir, args), first);
+});
+
+test('--output reports a missing parent folder even with --exit-zero', (t) => {
+  const result = run(makeDirtyBranch(t), ['--output', 'missing/report', '--exit-zero']);
+  assert.equal(result.code, 2);
+  assert.match(result.stderr, /^slop-check: .*missing\/report/);
+  assert.doesNotMatch(result.stderr, /\n    at /);
 });
 
 test('--format gitlab prints a GitLab Code Quality report', (t) => {

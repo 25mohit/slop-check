@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync, writeFileSync } from 'node:fs';
+import { constants, lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { CONFIG_FILE, enabledRules, loadConfig, loadConfigFile } from '../src/config.js';
@@ -31,6 +31,7 @@ Options:
   --json                   print JSON instead of text
   --badge                  print a README badge for this score
   --format <name>          print a report in gitlab, github, sarif or markdown format
+  --output <file>          save the selected report and print text on stdout
   --max-score <n>          exit 1 if the score is above n
   --fail-on <level>        exit 1 if a finding is at or above high, medium or low
   --exit-zero              report failed limits but exit 0
@@ -61,6 +62,7 @@ const OPTIONS = {
   json: { type: 'boolean' },
   badge: { type: 'boolean' },
   format: { type: 'string' },
+  output: { type: 'string' },
   'max-score': { type: 'string' },
   'fail-on': { type: 'string' },
   'exit-zero': { type: 'boolean' },
@@ -191,7 +193,7 @@ function parseMaxScore(value) {
   return number;
 }
 
-const VALUE_OPTIONS = new Set(['--max-score', '--config', '--ignore', '--fail-on', '--baseline', '--update-baseline']);
+const VALUE_OPTIONS = new Set(['--max-score', '--config', '--ignore', '--fail-on', '--baseline', '--update-baseline', '--output']);
 
 // `--commit-msg` takes the file as a positional so pre-commit can run
 // `slop-check --commit-msg <user-args...> <file>`, while still allowing
@@ -277,6 +279,33 @@ function worstSeverity(findings) {
     }
   }
   return worst;
+}
+
+function selectedReport(result, flags, options) {
+  if (flags.format === 'gitlab') return formatGitlab(result);
+  if (flags.format === 'github') {
+    const lines = formatAnnotations(result.findings, 'Run slop-check without --format to see the rest.');
+    return lines.map((line) => `${line}\n`).join('');
+  }
+  if (flags.format === 'sarif') return formatSarif(result, { version: readVersion() });
+  if (flags.format === 'markdown') return formatMarkdown(result, { version: readVersion() });
+  if (flags.json) return formatJson(result, options);
+  if (flags.badge) return `${badgeMarkdown(result.score, result.color)}\n`;
+  return formatText(result, { ...options, color: false });
+}
+
+function writeReport(file, report) {
+  try {
+    const existing = lstatSync(file, { throwIfNoEntry: false });
+    if (existing && !existing.isFile()) {
+      throw new SlopCheckError(`--output "${file}" must be a regular file`);
+    }
+    const flag = constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | (constants.O_NOFOLLOW || 0);
+    writeFileSync(file, report, { flag });
+  } catch (error) {
+    if (error instanceof SlopCheckError) throw error;
+    throw new SlopCheckError(`cannot write --output "${file}". Check that the parent folder exists and is writable.`);
+  }
 }
 
 function main() {
@@ -394,7 +423,7 @@ function main() {
   const result = runCheck({
     baseline: flags.baseline, updateBaseline: flags['update-baseline'],
     cwd: process.cwd(), mode, ref: positionals[0], commitMsg: commitMsgFile, config, diffText,
-    reportUnusedIgnores: flags['report-unused-ignores'], paths: flags.path, untracked: !flags['no-untracked'],
+    reportUnusedIgnores: flags['report-unused-ignores'], paths: flags.path, untracked: !flags['no-untracked'], output: flags.output,
     notebooks: flags.format !== 'gitlab' && flags.format !== 'github' && flags.format !== 'sarif',
   });
   for (const warning of result.notebookWarnings || []) {
@@ -420,35 +449,27 @@ function main() {
   }
   // The text report already prints the reason. Every other output usually goes to a
   // file in CI, so without this line the job log shows a red step with no explanation.
-  const isTextReport = !flags.format && !flags.json && !flags.badge;
-  if (scoreLimitHit && !isTextReport) {
+  const printsTextToStdout = flags.output !== undefined || (!flags.format && !flags.json && !flags.badge);
+  if (scoreLimitHit && !printsTextToStdout) {
     process.stderr.write(`slop-check: score ${result.score} is above --max-score ${maxScore}\n`);
   }
   // These outputs have no place for the list.
-  if (flags.badge || flags.format === 'gitlab' || flags.format === 'github' || flags.format === 'sarif') {
+  if (!printsTextToStdout && (flags.badge || flags.format === 'gitlab' || flags.format === 'github' || flags.format === 'sarif')) {
     for (const line of formatUnusedIgnores(result)) {
       process.stderr.write(`${line}\n`);
     }
   }
 
-  if (flags.format === 'gitlab') {
-    process.stdout.write(formatGitlab(result));
-  } else if (flags.format === 'github') {
-    for (const line of formatAnnotations(result.findings, 'Run slop-check without --format to see the rest.')) {
-      process.stdout.write(`${line}\n`);
-    }
-  } else if (flags.format === 'sarif') {
-    process.stdout.write(formatSarif(result, { version: readVersion() }));
-  } else if (flags.format === 'markdown') {
-    process.stdout.write(formatMarkdown(result, { version: readVersion() }));
-  } else if (flags.json) {
-    process.stdout.write(formatJson(result, { maxScore, failOn, passed, stats: flags.stats }));
-  } else if (flags.badge) {
-    process.stdout.write(`${badgeMarkdown(result.score, result.color)}\n`);
+  const options = { maxScore, failOn, passed, scoreLimitHit, stats: flags.stats };
+  if (flags.output !== undefined) {
+    writeReport(flags.output, selectedReport(result, flags, options));
+  }
+  if (!printsTextToStdout) {
+    process.stdout.write(selectedReport(result, flags, options));
   } else if (!flags.quiet || result.findings.length > 0 || result.unusedIgnores?.length > 0) {
     const color = !flags['no-color'] && !process.env.NO_COLOR &&
       Boolean(process.stdout.isTTY || process.env.FORCE_COLOR);
-    process.stdout.write(formatText(result, { color, maxScore, passed, scoreLimitHit, stats: flags.stats }));
+    process.stdout.write(formatText(result, { ...options, color }));
   }
 
   return passed || flags['exit-zero'] ? 0 : 1;

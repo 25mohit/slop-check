@@ -586,6 +586,7 @@ slop-check <A>..<B>        check the commits from the merge base of A and B up t
   --json                   print JSON instead of text
   --badge                  print a README badge for this score
   --format <name>          print a report in gitlab, github, sarif or markdown format
+  --output <file>          save the selected report and print text on stdout
   --max-score <n>          exit 1 if the score is above n
   --fail-on <level>        exit 1 if a finding is at or above high, medium or low
   --exit-zero              report failed limits but exit 0
@@ -666,6 +667,10 @@ High findings are errors, medium ones warnings and low ones notices. GitHub show
 at most 8 high, 10 medium and 10 low ones, and one line says how many were left out. Findings in commit messages and
 notebooks have no line in a file, so they are not in this output. With no file findings it prints nothing. Needs v1.9.0 or later.
 
+Use `--output <file>` with `--format`, `--json` or `--badge` to save a report and keep the text findings
+in the job log. Without a format, the file gets plain text without color. The path is relative to the
+current folder. The parent folder must exist. The file is written even when the score fails a limit.
+
 ## GitLab Code Quality report
 
 `--format gitlab` prints a [Code Quality](https://docs.gitlab.com/ee/ci/testing/code_quality.html) report: one
@@ -681,7 +686,7 @@ slop-check:
     # GitLab checks out only the pipeline's branch, so fetch the default branch and its history.
     - git fetch --quiet origin "+refs/heads/$CI_DEFAULT_BRANCH:refs/remotes/origin/$CI_DEFAULT_BRANCH"
     - git fetch --quiet --unshallow || true
-    - npx @tisankan/slop-check "origin/$CI_DEFAULT_BRANCH" --format gitlab > gl-code-quality-report.json
+    - npx @tisankan/slop-check "origin/$CI_DEFAULT_BRANCH" --format gitlab --output gl-code-quality-report.json
   artifacts:
     reports:
       codequality: gl-code-quality-report.json
