@@ -558,6 +558,7 @@ slop-check <A>..<B>        check the commits from the merge base of A and B up t
   --ignore <glob>          skip paths matching glob (repeatable)
   --path <path>            check only this file or folder, or a glob (repeatable)
   --list-rules             print every rule with its weight and status (supports --json)
+  --init                   create a starter .slopcheckrc.json in the repository root
   --explain <rule>         explain a rule with examples
   --no-color               disable colour (also set by NO_COLOR)
                            Non-empty FORCE_COLOR enables colour in pipes

@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadConfig } from '../src/config.js';
 import { RULES } from '../src/rules.js';
 import { commitFile, git, makeDirtyBranch, makeRepo, makeTempDir } from './helpers.js';
-import { loadConfig } from '../src/config.js';
 
 const BIN = fileURLToPath(new URL('../bin/slop-check.js', import.meta.url));
 
@@ -1222,7 +1222,6 @@ test('CLI supports A..B and A...B ranges and exits 2 on bad or incompatible rang
   assert.equal(withStdin.code, 2);
 });
 
-
 test('--init writes the config in the repo root and never replaces it', (t) => {
   const dir = makeRepo(t);
   const sub = join(dir, 'sub');
@@ -1233,12 +1232,23 @@ test('--init writes the config in the repo root and never replaces it', (t) => {
   const written = readFileSync(file, 'utf8');
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.ok(JSON.parse(written).$schema.includes(`/v${version}/`));
-  assert.deepEqual(loadConfig(dir).warnings, []);
+  const { warnings, errors, failOn } = loadConfig(dir);
+  assert.deepEqual({ warnings, errors, failOn }, { warnings: [], errors: [], failOn: 'high' });
 
   const second = run(dir, ['--init']);
   assert.equal(second.code, 2);
   assert.match(second.stderr, /already exists/);
   assert.equal(readFileSync(file, 'utf8'), written);
+});
+
+test('--init names the file it could not write, without a stack trace', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, (t) => {
+  const dir = makeRepo(t);
+  chmodSync(dir, 0o555);
+  const { code, stderr } = run(dir, ['--init']);
+  chmodSync(dir, 0o755);
+  assert.equal(code, 2);
+  assert.match(stderr, /^slop-check: could not write .*\.slopcheckrc\.json: EACCES/);
+  assert.doesNotMatch(stderr, /\n +at /);
 });
 
 test('--init outside a git repository is an error', (t) => {

@@ -7,6 +7,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `--init` creates a starter `.slopcheckrc.json` in the repository root. It never replaces an
+  existing file ([#428](https://github.com/tisankanj/slop-check/pull/428), [@anaydev29](https://github.com/anaydev29)).
 - Branch mode checks Jupyter notebooks (`.ipynb`): the code cells whose source changed since the
   base. A change to outputs, metadata or Markdown cells gives no finding
   ([#422](https://github.com/tisankanj/slop-check/pull/422), [@blazze-dev](https://github.com/blazze-dev)).
@@ -20,7 +22,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   as `process.env.JWT_SECRET || 'secret'`, in JavaScript, TypeScript, Python and Ruby. It is on by
   default, so a score can go up; turn it off with `"secret-fallback": "off"`
   ([#419](https://github.com/tisankanj/slop-check/pull/419), [@jay23606](https://github.com/jay23606)).
-- `slop-check --init` creates a starter `.slopcheckrc.json` in the repository root.
 
 ## [1.8.0] - 2026-12-26
 
