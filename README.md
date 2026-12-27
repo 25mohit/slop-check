@@ -322,7 +322,7 @@ it to add more: `npx @tisankan/slop-check --ignore docs --ignore "**/*.generated
 To use other settings for one run, name another file: `slop-check --all --config ci/strict.json`. The path is
 read from the folder you run the command in. The file is read in place of the `.slopcheckrc.json` in the root, and
 the two are not merged. Its globs and its `baseline` path stay relative to the repository root. A missing file is a
-usage error. `--list-rules --config <file>` shows which rules the file turns on.
+usage error. `--list-rules --config <file>` shows which rules the file turns on. Newer than v1.8.0.
 
 Files over 1 MiB are skipped in `--all` and untracked scans, and the report names how many.
 Dependencies, build output, lockfiles, minified files and generated code (`*.pb.go`, `*_pb2.py`, `*_pb2_grpc.py`, `*.g.dart`, `*.freezed.dart`, `*.pb.dart`, `*.pbenum.dart`, `*.pbgrpc.dart`, `*.pbjson.dart`) are skipped already.
