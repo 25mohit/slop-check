@@ -7,6 +7,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `--rule <id>` runs only that rule, whatever the config and `overrides` say. It can be repeated
+  ([#504](https://github.com/tisankanj/slop-check/pull/504), [@ui-gaurav](https://github.com/ui-gaurav)).
+- `--json` includes the severity of each file and commit finding alongside its weight
+  ([#478](https://github.com/tisankanj/slop-check/pull/478), [@senarais](https://github.com/senarais)).
 - `--output <file>` saves the selected report and keeps the text findings in the job log
   ([#444](https://github.com/tisankanj/slop-check/pull/444), [@stefanraito](https://github.com/stefanraito)).
 - `--stats` groups findings by rule and lists the ten files with the most points.
@@ -18,10 +22,35 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   paths outside the repository, and loops exit 2
   ([#440](https://github.com/tisankanj/slop-check/pull/440), [@monchorox](https://github.com/monchorox)).
 
+### Changed
+
+- `emoji-in-code` knows more log calls: Rust `trace!`, `debug!`, `info!`, `warn!` and `error!`, Go
+  `slog.Debug`, `Info`, `Warn` and `Error` (also with `Context`), Java `System.out.printf`, PHP `error_log`
+  and Ruby `logger.*` without parentheses
+  ([#505](https://github.com/tisankanj/slop-check/pull/505), [@handcraftedbygod](https://github.com/handcraftedbygod)).
+
 ### Fixed
 
 - Signed commits keep their correct IDs and count toward `--path` checks when
   Git's `log.showSignature` setting is on.
+- A line that starts with a `/* */` comment, or holds two of them, is read for every comment on it,
+  so a finding in the second or later comment is no longer missed
+  ([#506](https://github.com/tisankanj/slop-check/pull/506), [@jay23606](https://github.com/jay23606)).
+- `type-escape` no longer flags the word `any` in prose such as `any other day` in JSX text, or object
+  values such as `{ data: any() }` and `{ data: any.required() }`
+  ([#502](https://github.com/tisankanj/slop-check/pull/502), [@ui-gaurav](https://github.com/ui-gaurav)).
+- When a positional argument is an existing path rather than a Git base, errors suggest
+  the repeatable `--path` option while retaining exit code 2 and revision behavior
+  ([#501](https://github.com/tisankanj/slop-check/pull/501), [@shivam6392](https://github.com/shivam6392)).
+- Markdown reports omit the command-line badge hint while keeping the badge itself
+  ([#500](https://github.com/tisankanj/slop-check/pull/500), [@jinshanshan1237](https://github.com/jinshanshan1237)).
+- SQL files now check `/* ... */` comments across lines and after code, skipping quoted
+  markers and optimizer hints
+  ([#499](https://github.com/tisankanj/slop-check/pull/499), [@SpringYearn](https://github.com/SpringYearn)).
+- `change-history-comment` no longer flags descriptions such as `// Fixed width string`
+  ([#489](https://github.com/tisankanj/slop-check/pull/489), [@alarape64](https://github.com/alarape64)).
+- `--all` checks each tracked path once during merge conflicts, including when recording a baseline
+  ([#464](https://github.com/tisankanj/slop-check/pull/464), [@9jaDevo](https://github.com/9jaDevo)).
 
 ## [1.9.0] - 2026-12-27
 

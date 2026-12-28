@@ -387,7 +387,7 @@ export function isOverSizeLimit(cwd, path, revision = null) {
 
 // Reads tracked files from disk as if every line were added. `keep` filters paths first.
 export function getAllFiles(cwd, keep, stats = { skippedLarge: 0 }) {
-  const paths = git(['ls-files', '-z'], cwd).split('\0').filter(Boolean);
+  const paths = new Set(git(['ls-files', '-z'], cwd).split('\0').filter(Boolean));
   const files = [];
   for (const path of paths) {
     if (!keep(path)) {

@@ -479,6 +479,38 @@ describe('type-escape', () => {
     assertClean('type-escape', 'a.tsx', 'const t = y as unknown as T;');
     assertClean('type-escape', 'test/hooks.ts', 'parent.extend((options: any) => {');
   });
+  test('ignores JSX text and object values named any, while keeping real escapes (#481)', () => {
+    assertClean('type-escape', 'a.tsx', 'return <p>Use any value here: any option works</p>;');
+    assertClean('type-escape', 'a.tsx', 'return <p>Cast x as any in the docs</p>;');
+    assertClean('type-escape', 'a.ts', 'const schema = { data: any() };');
+    assertClean('type-escape', 'a.ts', 'const schema = { data: any.required() };');
+    assertClean('type-escape', 'a.ts', 'const schema = { data: any () };');
+
+    assertFlags('type-escape', 'a.tsx', 'return <p>{x as any}</p>;');
+    assertFlags('type-escape', 'a.ts', 'const user: any = load();');
+    assertFlags('type-escape', 'a.ts', 'const f = (value: any) => value;');
+    assertFlags('type-escape', 'a.ts', 'const items: any[] = [];');
+    assertFlags('type-escape', 'a.ts', 'const t = y as any as T;');
+    assertFlags('type-escape', 'a.ts', 'const t = y as any satisfies T;');
+    assertFlags('type-escape', 'a.ts', 'const known = key as any in map;');
+    assert.deepEqual(ruleIds('a.tsx', ['const a = <p>Hello</p>;', 'const f = <T,>(x: any) => x;', 'const b = x as any;']), ['type-escape', 'type-escape']);
+
+    const source = [
+      'export function Note() {',
+      '  return (',
+      '    <p>',
+      '      Value: any item is fine',
+      '    </p>',
+      '  );',
+      '}',
+    ];
+    const file = {
+      path: 'a.tsx',
+      lines: source.slice(3, 4).map((text, index) => ({ number: index + 4, text })),
+      sourceLines: source.map((text, index) => ({ number: index + 1, text })),
+    };
+    assert.deepEqual(checkFile(file, DEFAULT_RULES), []);
+  });
 });
 
 test('checks each Python suppression on a line once per rule (#257)', () => {
@@ -585,6 +617,7 @@ describe('change-history-comment', () => {
     assertFlags('change-history-comment', 'a.js', '// Updated to use the new API');
     assertFlags('change-history-comment', 'a.js', '// Changed from map to set');
     assertFlags('change-history-comment', 'a.js', '// Added error handling');
+    assertFlags('change-history-comment', 'a.js', '// Removed input logging');
     assertFlags('change-history-comment', 'a.py', '# Fixed the bug where');
     assertFlags('change-history-comment', 'a.js', '// New: retry');
     assertFlags('change-history-comment', 'a.js', '// Converted to use the shared clock');
@@ -596,6 +629,12 @@ describe('change-history-comment', () => {
     assertClean('change-history-comment', 'a.js', '// Added items stay in the queue until flush');
     assertClean('change-history-comment', 'a.js', '// Fixed / variable rates use the base price');
     assertClean('change-history-comment', 'a.js', '// Fixed string length for the id column');
+    assertFlags('change-history-comment', 'a.js', '// Added rate limiting');
+    assertFlags('change-history-comment', 'a.js', '// Added unit testing');
+    assertClean('change-history-comment', 'a.js', '// Fixed width string');
+    assertClean('change-history-comment', 'a.js', '// Fixed value referencing the table');
+    assertClean('change-history-comment', 'a.js', '// Modified UTF-8 encoding');
+    assertClean('change-history-comment', 'a.js', '// Updated audio mixing rule');
     assertClean('change-history-comment', 'a.js', '// Updated mapping table lives in the cache');
     assertClean('change-history-comment', 'a.js', "// Added to each user's roles; roles already there stay.");
     const continued = ruleIds('a.js', ['// The proxy check runs once the middleware is', '// added to the chain.']);
@@ -604,6 +643,17 @@ describe('change-history-comment', () => {
 });
 
 describe('narration-comment', () => {
+  test('reads every comment on a line that holds more than one (#494)', () => {
+    assertFlags('narration-comment', 'a.js', '/* a */ f(); // Let me 3');
+    assertFlags('narration-comment', 'a.js', '/* a */ // Let me 1');
+    assertFlags('narration-comment', 'a.js', 'f(); /* a */ g(); /* Let me 2 */');
+    assertFlags('narration-comment', 'a.js', '/* a */ /* Let me 4 */');
+    assertFlags('narration-comment', 'a.js', '/* a */ /* Let me 5 */ const s = `');
+    assertFlags('change-history-comment', 'a.js', ' * Added error handling for src/**/*.js and lib/**/*.ts');
+    assertFlags('narration-comment', 'a.css', 'a { color: red } /* x */ b { } /* Let me 5 */');
+    assertClean('narration-comment', 'a.js', 'const s = "/* Let me */";');
+  });
+
   test('flags the AI talking', () => {
     assertFlags('narration-comment', 'a.js', '// Let me check');
     assertFlags('narration-comment', 'cart.jsx', 'const A = <p>" <_Child>child</_Child> "</p>; // Let me check');
@@ -785,7 +835,7 @@ describe('emoji-in-code', () => {
     assertClean('emoji-in-code', 'README.md', '## Done ✅');
     assertClean('emoji-in-code', 'a.js', '// Copyright © 2026');
   });
-  test('flags emoji in Python, Rust, C#, Java, Ruby and PHP log calls (#266)', () => {
+  test('flags emoji in Python, Rust, Go, C#, Java, Ruby and PHP log calls (#266, #492)', () => {
     assertFlags('emoji-in-code', 'app.py', 'logging.info("🚀 starting")');
     assertFlags('emoji-in-code', 'main.rs', 'println!("✅ ok");');
     assertFlags('emoji-in-code', 'main.rs', 'eprintln!("❌ failed");');
@@ -794,7 +844,18 @@ describe('emoji-in-code', () => {
     assertFlags('emoji-in-code', 'App.kt', 'Log.d("tag", "🔥 hot");');
     assertFlags('emoji-in-code', 'app.rb', 'puts "✅ done"');
     assertFlags('emoji-in-code', 'index.php', 'echo "🚀 hi";');
+    assertFlags('emoji-in-code', 'main.rs', 'tracing::info!("🚀 start");');
+    assertFlags('emoji-in-code', 'main.rs', 'warn!("🚀 slow");');
+    assertFlags('emoji-in-code', 'main.go', 'slog.Info("🚀 start")');
+    assertFlags('emoji-in-code', 'main.go', 'slog.InfoContext(ctx, "🚀 start")');
+    assertFlags('emoji-in-code', 'App.java', 'System.out.printf("🚀 %s", name);');
+    assertFlags('emoji-in-code', 'index.php', 'error_log("🚀 start");');
+    assertFlags('emoji-in-code', 'app.rb', 'logger.info "🚀 start"');
+    assertFlags('emoji-in-code', 'app.rb', "Rails.logger.warn '🚀 slow'");
     assertClean('emoji-in-code', 'app.py', 'logging.info("starting")');
+    assertClean('emoji-in-code', 'main.rs', 'let icon = "🚀";');
+    assertClean('emoji-in-code', 'main.go', 'icon := slog.String("icon", "🚀")');
+    assertClean('emoji-in-code', 'app.js', 'const text = "info!(🚀)";');
     assertClean('emoji-in-code', 'deploy.sh', 'echo "🚀 Deploying"');
     assertClean('emoji-in-code', 'Dockerfile', 'RUN echo "✅ ok"');
   });
