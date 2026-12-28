@@ -506,6 +506,7 @@ function readComments(lines, style, extension = '') {
     const starIsCode = starStyle && afterCode && trimmed.startsWith('*') && !trimmed.startsWith('*/');
     const info = {};
     const text = starIsCode ? line.text.replace(LEADING_STAR, '$1 ') : line.text;
+    const openQuote = stringState?.quote ?? null;
     const comment = style === 'text' ? null : getComment(text, style, extension, stringState, info);
     if (blockDepth) inDocBlock = info.isDocComment;
     // Some languages have no multiline string state to track a block that starts after code.
@@ -531,7 +532,11 @@ function readComments(lines, style, extension = '') {
       || (PHP_EXTENSIONS.has(extension) && /^#(?!\[)/.test(trimmed))
       || (starStyle && !starIsCode && BLOCK_LINE_STAR.test(trimmed)));
     // Every comment on the line, so a second `/* */` or a trailing `//` after one is read too.
-    const comments = starStyle && comment !== null ? readSlashComments(line.text, style, extension, stringState?.quote ?? null) : undefined;
+    const comments = starStyle && comment !== null ? readSlashComments(line.text, style, extension, openQuote) : undefined;
+    // In a `*` line with globs such as `src/**/*.js`, the text around them is the real comment.
+    if (comments?.length > 1 && !comments.includes(comment)) {
+      comments.unshift(comment);
+    }
     result.push({ comment, comments, isCommentLine: comment !== null && startsWithMarker, isDoc: false, isDocComment: info.isDocComment, startsInString: inString });
   }
   return result;

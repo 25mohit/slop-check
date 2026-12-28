@@ -648,6 +648,8 @@ describe('narration-comment', () => {
     assertFlags('narration-comment', 'a.js', '/* a */ // Let me 1');
     assertFlags('narration-comment', 'a.js', 'f(); /* a */ g(); /* Let me 2 */');
     assertFlags('narration-comment', 'a.js', '/* a */ /* Let me 4 */');
+    assertFlags('narration-comment', 'a.js', '/* a */ /* Let me 5 */ const s = `');
+    assertFlags('change-history-comment', 'a.js', ' * Added error handling for src/**/*.js and lib/**/*.ts');
     assertFlags('narration-comment', 'a.css', 'a { color: red } /* x */ b { } /* Let me 5 */');
     assertClean('narration-comment', 'a.js', 'const s = "/* Let me */";');
   });
