@@ -22,8 +22,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
-- Test repositories no longer start automatic Git maintenance, which could remove
-  a lock file while a test was copying it ([#498](https://github.com/tisankanj/slop-check/issues/498)).
 - `type-escape` no longer flags the word `any` in prose such as `any other day` in JSX text, or object
   values such as `{ data: any() }` and `{ data: any.required() }`
   ([#502](https://github.com/tisankanj/slop-check/pull/502), [@ui-gaurav](https://github.com/ui-gaurav)).
