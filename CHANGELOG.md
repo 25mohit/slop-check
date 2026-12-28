@@ -22,6 +22,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `change-history-comment` no longer flags descriptions such as `// Fixed width string`
+  ([#489](https://github.com/tisankanj/slop-check/pull/489), [@alarape64](https://github.com/alarape64)).
 - `--all` checks each tracked path once during merge conflicts, including when recording a baseline
   ([#464](https://github.com/tisankanj/slop-check/pull/464), [@9jaDevo](https://github.com/9jaDevo)).
 
