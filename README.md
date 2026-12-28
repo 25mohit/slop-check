@@ -203,7 +203,7 @@ invalid inputs, Git errors, or a broken `.slopcheckrc.json`.
 | `change-history-comment` | medium | `// Updated to use ...`, `// Added error handling` |
 | `narration-comment` | medium | `// Let me ...`, `// I've added ...`, `// As requested` |
 | `chat-reply-markdown` | medium | `Certainly! Here is the updated README:`, `I hope this helps!` in a Markdown line, outside code fences |
-| `disclaimer-comment` | medium | `// In a real application you would ...` |
+| `disclaimer-comment` | medium | `// In a real application you would ...`, `// This is a placeholder` outside tests |
 | `placeholder-value` | medium | `'your-api-key-here'`, `YOUR_API_KEY`, `REPLACE_ME`, and Markdown template blanks |
 | `secret-fallback` | medium | `process.env.JWT_SECRET \|\| 'secret'`, `os.environ.get('SECRET_KEY', 'x')`, `ENV.fetch('API_TOKEN', 'x')` in JS, TS, Python and Ruby |
 | `restating-comment` | low | `// get user by id` above `getUserById(id)` |
@@ -286,7 +286,7 @@ Run `slop-check --init` to create a starter file in the repository root. It neve
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/tisankanj/slop-check/v1.9.0/schema/slopcheckrc.schema.json",
+  "$schema": "https://raw.githubusercontent.com/tisankanj/slop-check/v1.10.0/schema/slopcheckrc.schema.json",
   "rules": { "em-dash": "on", "restating-comment": "off" },
   "ignore": ["docs/legacy/**", "**/*.generated.ts"],
   "overrides": [
@@ -320,7 +320,7 @@ On the command line, `--ignore <glob>` adds a pattern on top of this list. Repea
 it to add more: `npx @tisankan/slop-check --ignore docs --ignore "**/*.generated.ts"`.
 
 To share settings between config files in a repository, add `"extends": "./base.json"` or a list such as
-`"extends": ["./base.json", "./strict.json"]` (newer than v1.9.0). Paths are read relative to the config file and must
+`"extends": ["./base.json", "./strict.json"]` (needs v1.10.0 or later). Paths are read relative to the config file and must
 stay inside the repository. Later base files win over earlier ones, and the local file wins key by key. `rules` merge
 rule by rule, and `ignore` and `overrides` lists are joined. Warnings name the file they come from. A missing or
 broken base file, a path outside the repository, a loop, or more than 100 base files exits `2`.
@@ -437,7 +437,7 @@ To use slop-check with the [pre-commit](https://pre-commit.com) framework, add t
 ```yaml
 repos:
   - repo: https://github.com/tisankanj/slop-check
-    rev: v1.9.0
+    rev: v1.10.0
     hooks:
       - id: slop-check
         args: [--max-score, '30']
@@ -465,7 +465,7 @@ findings without a score limit, set `verbose: true` on the hook:
 ```yaml
 repos:
   - repo: https://github.com/tisankanj/slop-check
-    rev: v1.9.0
+    rev: v1.10.0
     hooks:
       - id: slop-check
         verbose: true
@@ -628,7 +628,7 @@ run more than one. The rule runs even when it is off by default (such as `em-das
 `.slopcheckrc.json`, and `overrides` do not change that. The score counts only the rules that ran. An unknown
 rule id exits `2`, and so does `--rule` with `--update-baseline`, `--report-unused-ignores`, `--list-rules`,
 `--explain` or `--init`.
-Newer than v1.9.0.
+Needs v1.10.0 or later.
 
 `--quiet` prints nothing when a run has no findings, for example in a Git hook. Findings print as usual, and
 warnings and errors stay on stderr. It cannot be combined with `--json`, `--badge` or `--format`.
@@ -642,7 +642,7 @@ or path order.
 The score, severity counts, exit codes and clean report stay the same. With `--stats --json`, you get the
 full `findings` list plus `stats.rules` (each with `rule`, `findings`, `files`) and `stats.files` (each with
 `file`, `findings`, `points`). Both arrays are empty on a clean run. Use `--stats` with text or JSON only.
-Newer than v1.9.0.
+Needs v1.10.0 or later.
 
 `--fail-on <level>` (or `failOn` in the config) fails the run when any finding
 is at or above `high`, `medium` or `low`, whatever the score. A large pull
@@ -662,7 +662,7 @@ limits failed, `passed` stays `false` in JSON, and errors still exit 2.
 `maxScore` is the active score limit (`number` or `null`), `failOn` is the active severity
 level (`"high"`, `"medium"`, `"low"` or `null`), and `passed` is `true` when the score does
 not exceed `maxScore` and no finding is at or above `failOn`. Each finding has `rule`, `weight`, `severity` (`"high"`, `"medium"` or `"low"`),
-`message`, and either `file` and `line` or `commit`. `severity` is newer than v1.9.0.
+`message`, and either `file` and `line` or `commit`. `severity` needs v1.10.0 or later.
 
 ## GitHub Actions annotations
 
@@ -681,7 +681,7 @@ Use `--output <file>` with `--format`, `--json` or `--badge` to save a report an
 in the job log. Without a format, the file gets plain text without color. The path is relative to the
 current folder. The parent folder must exist. The file is written even when the score fails a limit.
 The `gitlab`, `github` and `sarif` formats skip notebooks, so the job log and the exit code do not cover them either.
-Newer than v1.9.0.
+Needs v1.10.0 or later.
 
 ## GitLab Code Quality report
 
@@ -698,14 +698,13 @@ slop-check:
     # GitLab checks out only the pipeline's branch, so fetch the default branch and its history.
     - git fetch --quiet origin "+refs/heads/$CI_DEFAULT_BRANCH:refs/remotes/origin/$CI_DEFAULT_BRANCH"
     - git fetch --quiet --unshallow || true
-    - npx @tisankan/slop-check "origin/$CI_DEFAULT_BRANCH" --format gitlab > gl-code-quality-report.json
+    - npx @tisankan/slop-check "origin/$CI_DEFAULT_BRANCH" --format gitlab --output gl-code-quality-report.json
   artifacts:
     reports:
       codequality: gl-code-quality-report.json
 ```
 
-In a version newer than v1.9.0, `--output gl-code-quality-report.json` in place of `>` also shows the findings
-in the job log.
+`--output` also shows the findings in the job log. It needs v1.10.0 or later.
 
 Commit-level findings have no file and line, so they are not in the report. `--format` cannot be combined
 with `--json` or `--badge`; use one of them per run.

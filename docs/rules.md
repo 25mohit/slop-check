@@ -449,7 +449,13 @@ Catches comments such as `// In a real application you would ...`,
 `// For demonstration purposes`, `// This is a simplified version`,
 `// You may want to add ...`, `// In production you would ...`. `// You may want to
 call ...` without a word such as `add`, `harden` or `replace` is advice to the caller,
-and `// This is a mock ...` in a test file labels a fake, so neither is flagged.
+so the rule skips it.
+
+Outside test files, `This is a mock` and `This is a placeholder` count only at the
+start of a comment, after a one-word label such as `Note:` or `TODO(name):`, or after
+words such as `TODO`, `@todo`, `For now` or `Currently`. The rule flags
+`// Note: this is a mock implementation` and allows descriptions such as
+`// Returns true if this is a mock location`.
 
 Why: this is production code. If the thing matters, do it now or open an issue.
 
