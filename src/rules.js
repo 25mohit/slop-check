@@ -386,7 +386,7 @@ const LOG_STATEMENT_BY_EXTENSION = {
   rb: /\b(?:puts(?:\s*\(|\s+['"`])|logger\.\w+\s+['"`])/,
   php: /\b(?:echo(?:\s*\(|\s+['"`])|error_log\s*\()/i,
   rs: /\b(?:trace|debug|info|warn|error)!\s*\(/,
-  go: /\bslog\.(?:Debug|Info|Warn|Error)\s*\(/,
+  go: /\bslog\.(?:Debug|Info|Warn|Error)(?:Context)?\s*\(/,
 };
 const CONFIG_EXTENSIONS = ['yml', 'yaml', 'toml'];
 

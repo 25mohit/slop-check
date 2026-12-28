@@ -564,7 +564,7 @@ Low. On by default. Skips test files and YAML or TOML config.
 Catches an emoji at the start of a comment, or inside a logging call such as
 `console.log`/`info`/`warn`/`error`/`debug`, `logger.*`, `logging.*`, `log.*`
 (case-insensitive, e.g. `LOGGER.info` or `Log.d`), `print`, `println`,
-`fmt.Print*`, Go `slog.Debug`/`Info`/`Warn`/`Error`, Rust `println!`/`eprintln!` and
+`fmt.Print*`, Go `slog.Debug`/`Info`/`Warn`/`Error` (also with `Context`), Rust `println!`/`eprintln!` and
 `trace!`/`debug!`/`info!`/`warn!`/`error!` (also as `log::info!` or `tracing::info!`),
 C# `Console.Write`/`Console.WriteLine`, Java `System.out.printf`, Ruby `puts` and
 `logger.*`, or PHP `echo` (with or without parentheses) and `error_log`.

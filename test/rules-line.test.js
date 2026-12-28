@@ -836,6 +836,7 @@ describe('emoji-in-code', () => {
     assertFlags('emoji-in-code', 'main.rs', 'tracing::info!("🚀 start");');
     assertFlags('emoji-in-code', 'main.rs', 'warn!("🚀 slow");');
     assertFlags('emoji-in-code', 'main.go', 'slog.Info("🚀 start")');
+    assertFlags('emoji-in-code', 'main.go', 'slog.InfoContext(ctx, "🚀 start")');
     assertFlags('emoji-in-code', 'App.java', 'System.out.printf("🚀 %s", name);');
     assertFlags('emoji-in-code', 'index.php', 'error_log("🚀 start");');
     assertFlags('emoji-in-code', 'app.rb', 'logger.info "🚀 start"');
