@@ -1164,7 +1164,18 @@ describe('placeholder-test', () => {
     assertFlags('placeholder-test', 'test/b.test.js', 'test("saves the order", (t) => {});');
     assertClean('placeholder-test', 'test/b.test.js', 'it("x", (done) => {});');
     assertClean('placeholder-test', 'test/b.test.js', 'it("x", (t, done) => {});');
+    assertClean('placeholder-test', 'test/b.test.js', 'it("x", cb => {});');
+    assertClean('placeholder-test', 'test/b.test.js', 'it("x", function (_done) {});');
+    assertFlags('placeholder-test', 'test/b.test.js', 'it("x", (isDone) => {});');
     assertClean('placeholder-test', 'test/b.test.js', 'it("x", (t) => { t.plan(1); });');
+  });
+
+  test('reads a long run of spaces in a test callback quickly', () => {
+    const line = `it("x", (${' '.repeat(900)}`;
+    const start = process.cpuUsage();
+    for (let i = 0; i < 60; i += 1) assertClean('placeholder-test', 'test/b.test.js', line);
+    const { user, system } = process.cpuUsage(start);
+    assert.ok(user + system < 2_000_000, `took ${user + system} microseconds`);
   });
 
   test('flags a Python test whose whole body is assert True (#186)', () => {
