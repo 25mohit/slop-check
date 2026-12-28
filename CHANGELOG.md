@@ -5,6 +5,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Fixed
+
+- `disclaimer-comment` allows descriptions such as `Returns true if this is a mock location`. It still
+  flags `This is a mock` and `This is a placeholder` at the start of a comment, or after a label such
+  as `Note:` or `TODO`
+  ([#521](https://github.com/tisankanj/slop-check/pull/521), [@maxrodes74-dot](https://github.com/maxrodes74-dot)).
+
+## [1.10.0] - 2026-12-28
+
 ### Added
 
 - `--rule <id>` runs only that rule, whatever the config and `overrides` say. It can be repeated
@@ -31,8 +40,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
-- `disclaimer-comment` now allows descriptions such as `Returns true if this is a mock location`
-  while still flagging `This is a mock` and `This is a placeholder` at the start or after a label.
 - `placeholder-test` finds a test below a JSX element that opens and closes on one line.
 - A very long line of brackets and slashes in a JavaScript, TypeScript or C-style file no longer
   slows the check down.
@@ -839,7 +846,8 @@ for all three changes.
   configuration, and `slop-check-ignore` comments.
 - Published the dependency-free CLI as `@tisankan/slop-check` for Node.js 20 or later.
 
-[Unreleased]: https://github.com/tisankanj/slop-check/compare/v1.9.0...main
+[Unreleased]: https://github.com/tisankanj/slop-check/compare/v1.10.0...main
+[1.10.0]: https://github.com/tisankanj/slop-check/releases/tag/v1.10.0
 [1.9.0]: https://github.com/tisankanj/slop-check/releases/tag/v1.9.0
 [1.8.0]: https://github.com/tisankanj/slop-check/releases/tag/v1.8.0
 [1.7.0]: https://github.com/tisankanj/slop-check/releases/tag/v1.7.0
