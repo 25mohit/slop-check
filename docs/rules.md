@@ -370,6 +370,9 @@ we compare` describes the value.
 Why: the next reader needs to know what the code does, not what it used to do.
 That history belongs in the commit message.
 
+The rule recognizes edit phrases such as `// Added error handling`, while leaving
+descriptions such as `// Fixed width string` and `// Modified UTF-8 encoding` alone.
+
 ```js
 // Bad
 // Updated to use the new cache API
@@ -561,8 +564,10 @@ Low. On by default. Skips test files and YAML or TOML config.
 Catches an emoji at the start of a comment, or inside a logging call such as
 `console.log`/`info`/`warn`/`error`/`debug`, `logger.*`, `logging.*`, `log.*`
 (case-insensitive, e.g. `LOGGER.info` or `Log.d`), `print`, `println`,
-`fmt.Print*`, Rust `println!`/`eprintln!`, C# `Console.Write`/`Console.WriteLine`,
-Ruby `puts`, or PHP `echo` (with or without parentheses).
+`fmt.Print*`, Go `slog.Debug`/`Info`/`Warn`/`Error` (also with `Context`), Rust `println!`/`eprintln!` and
+`trace!`/`debug!`/`info!`/`warn!`/`error!` (also as `log::info!` or `tracing::info!`),
+C# `Console.Write`/`Console.WriteLine`, Java `System.out.printf`, Ruby `puts` and
+`logger.*`, or PHP `echo` (with or without parentheses) and `error_log`.
 
 Why: emoji in logs break log search and look out of place in production output.
 
