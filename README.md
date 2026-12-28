@@ -881,8 +881,9 @@ Thank you to everyone who has made slop-check better:
 [Blazze](https://github.com/blazze-dev),
 [Anay Shivhare](https://github.com/anaydev29),
 [ff66ccff](https://github.com/ff66ccff),
-[Amaan Shaikh](https://github.com/Amaann190) and
-[toraigon91412250-png](https://github.com/toraigon91412250-png).
+[Amaan Shaikh](https://github.com/Amaann190),
+[toraigon91412250-png](https://github.com/toraigon91412250-png) and
+[Akinwumi Michael](https://github.com/9jaDevo).
 
 Want your name here? Pick up a [good first issue](https://github.com/tisankanj/slop-check/labels/good%20first%20issue).
 If you have already contributed, starring the repo also helps other developers find it.
