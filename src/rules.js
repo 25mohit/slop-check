@@ -27,7 +27,9 @@ const PLACEHOLDER_TEST_ASSERTIONS = [
 // The tracked code view replaces string titles with `""`; a template title with `${...}`
 // keeps interpolation tokens after that placeholder until the closing `}`. Bound the
 // title scan so it cannot cross the separator into the test body (codex P2 on #199).
-const EMPTY_TEST_CALLBACK = /^\s*(?:async\s*)?(?:\(\s*\)\s*=>\s*\{\s*\}|function\s*\(\s*\)\s*\{\s*\})\s*,?\s*\)/;
+// A callback with a parameter is empty too (#487): `({ page }) => {}` and `t => {}` never
+// run their body. A `done` parameter is the exception, because the test waits for it.
+const EMPTY_TEST_CALLBACK = /^\s*(?:async\s*)?(?:\(\s*([^()]*?)\s*\)\s*=>|([A-Za-z_$][\w$]*)\s*=>|function\s*\(\s*([^()]*?)\s*\))\s*\{\s*\}\s*,?\s*\)/;
 
 function hasPlaceholderTestCall(code) {
   for (const match of code.matchAll(/\b(?:it|test|specify)\s*\(\s*/g)) {
@@ -58,7 +60,8 @@ function hasPlaceholderTestCall(code) {
         break;
       }
     }
-    if (separator !== -1 && EMPTY_TEST_CALLBACK.test(code.slice(separator + 1))) {
+    const callback = separator === -1 ? null : EMPTY_TEST_CALLBACK.exec(code.slice(separator + 1));
+    if (callback && !/\bdone\b/.test(callback[1] ?? callback[2] ?? callback[3] ?? '')) {
       return true;
     }
   }

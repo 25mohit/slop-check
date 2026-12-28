@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `placeholder-test` flags an empty test whose callback takes a parameter, such as
+  `it('saves', async ({ page }) => {})` or `test('saves', t => {})`. A `done` parameter is still not flagged
+  ([#487](https://github.com/tisankanj/slop-check/issues/487)).
 - `disclaimer-comment` allows descriptions such as `Returns true if this is a mock location`. It still
   flags `This is a mock` and `This is a placeholder` at the start of a comment, or after a label such
   as `Note:` or `TODO`
