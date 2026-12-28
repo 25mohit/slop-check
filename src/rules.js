@@ -173,7 +173,10 @@ const DEBUG_BY_EXTENSION = {
 // wrapper from one that is not (#31).
 const PHP_DEBUG_CALL = /(?<!\bfunction\s+)(?<![\w$>:])\b(var_dump|dd|dump)\s*\(/gi;
 
-const TYPESCRIPT_ESCAPES = [/\bas any\b/, /:\s*any\b(?![\w$])/];
+// `any` before a plain word is prose ("any other day"), unless that word can follow a type.
+const TYPESCRIPT_ESCAPES = [
+  /(?:\bas any\b|:\s*any\b(?![\w$.]|\s*\())(?!\s+(?!(?:as|extends|instanceof|satisfies)\b|in\s+[\w$.]+\s*(?:[;,)\]}[({&|?=]|$))[A-Za-z])/,
+];
 
 const LINT_ESCAPE_EXTENSIONS = [
   ...JAVASCRIPT_EXTENSIONS, 'py', 'go', 'java', 'kt', 'kts', 'cs', 'rb', 'swift', 'rs',

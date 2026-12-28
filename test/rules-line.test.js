@@ -479,6 +479,38 @@ describe('type-escape', () => {
     assertClean('type-escape', 'a.tsx', 'const t = y as unknown as T;');
     assertClean('type-escape', 'test/hooks.ts', 'parent.extend((options: any) => {');
   });
+  test('ignores JSX text and object values named any, while keeping real escapes (#481)', () => {
+    assertClean('type-escape', 'a.tsx', 'return <p>Use any value here: any option works</p>;');
+    assertClean('type-escape', 'a.tsx', 'return <p>Cast x as any in the docs</p>;');
+    assertClean('type-escape', 'a.ts', 'const schema = { data: any() };');
+    assertClean('type-escape', 'a.ts', 'const schema = { data: any.required() };');
+    assertClean('type-escape', 'a.ts', 'const schema = { data: any () };');
+
+    assertFlags('type-escape', 'a.tsx', 'return <p>{x as any}</p>;');
+    assertFlags('type-escape', 'a.ts', 'const user: any = load();');
+    assertFlags('type-escape', 'a.ts', 'const f = (value: any) => value;');
+    assertFlags('type-escape', 'a.ts', 'const items: any[] = [];');
+    assertFlags('type-escape', 'a.ts', 'const t = y as any as T;');
+    assertFlags('type-escape', 'a.ts', 'const t = y as any satisfies T;');
+    assertFlags('type-escape', 'a.ts', 'const known = key as any in map;');
+    assert.deepEqual(ruleIds('a.tsx', ['const a = <p>Hello</p>;', 'const f = <T,>(x: any) => x;', 'const b = x as any;']), ['type-escape', 'type-escape']);
+
+    const source = [
+      'export function Note() {',
+      '  return (',
+      '    <p>',
+      '      Value: any item is fine',
+      '    </p>',
+      '  );',
+      '}',
+    ];
+    const file = {
+      path: 'a.tsx',
+      lines: source.slice(3, 4).map((text, index) => ({ number: index + 4, text })),
+      sourceLines: source.map((text, index) => ({ number: index + 1, text })),
+    };
+    assert.deepEqual(checkFile(file, DEFAULT_RULES), []);
+  });
 });
 
 test('checks each Python suppression on a line once per rule (#257)', () => {
