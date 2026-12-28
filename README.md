@@ -887,8 +887,9 @@ Thank you to everyone who has made slop-check better:
 [alarape64](https://github.com/alarape64),
 [SpringYearn](https://github.com/SpringYearn),
 [jinshanshan1237](https://github.com/jinshanshan1237),
-[Shivam Dwivedi](https://github.com/shivam6392) and
-[Gaurav Arya](https://github.com/ui-gaurav).
+[Shivam Dwivedi](https://github.com/shivam6392),
+[Gaurav Arya](https://github.com/ui-gaurav) and
+[sama Pyb](https://github.com/Pybsama).
 
 Want your name here? Pick up a [good first issue](https://github.com/tisankanj/slop-check/labels/good%20first%20issue).
 If you have already contributed, starring the repo also helps other developers find it.
