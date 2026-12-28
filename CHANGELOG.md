@@ -18,6 +18,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   paths outside the repository, and loops exit 2
   ([#440](https://github.com/tisankanj/slop-check/pull/440), [@monchorox](https://github.com/monchorox)).
 
+### Fixed
+
+- A line that starts with a `/* */` comment, or holds two of them, is read for every comment on it,
+  so a finding in the second or later comment is no longer missed (#494).
+
 ## [1.9.0] - 2026-12-27
 
 ### Added

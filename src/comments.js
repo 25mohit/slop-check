@@ -870,6 +870,42 @@ function trailingBlockComment(text, extension, state, info) {
   return cleanBlockComment(slice, info);
 }
 
+// Every `/* */` comment on a slash or CSS line, and a trailing `//` comment, in order. A marker
+// inside a quoted string is text, so it is skipped. `openQuote` is the quote the line starts in.
+export function readSlashComments(text, style, extension, openQuote = null) {
+  if (openQuote && openQuote.length > 1) {
+    return [];
+  }
+  const found = [];
+  let quote = openQuote;
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text[i];
+    if (quote) {
+      if (char === '\\') {
+        i += 1;
+      } else if (char === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (char === '"' || char === "'" || char === '`') {
+      quote = char;
+    } else if (text.startsWith('/*', i)) {
+      const { closeAt } = scanSlashBlock(text, i + 2, extension);
+      const end = closeAt === -1 ? text.length : closeAt;
+      found.push(text.slice(i + 2, end).replace(/^\*+/, '').trim());
+      if (closeAt === -1) {
+        break;
+      }
+      i = closeAt + 1;
+    } else if (style === 'slash' && text.startsWith('//', i)) {
+      found.push(text.slice(i + 2).replace(/^[/#-]+/, '').trim());
+      break;
+    }
+  }
+  return found;
+}
+
 // Code can go on after a block comment closes, and a string or a new block comment that opens
 // there can run over the next lines. Only `state` is updated.
 export function trackAfterBlock(text, closeAt, extension, state) {
