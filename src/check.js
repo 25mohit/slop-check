@@ -95,6 +95,24 @@ function mergeIgnored(first, second) {
   return new Set([...first, ...second]);
 }
 
+// File and block markers inside a Markdown example must not affect the surrounding
+// document. Keep the line numbers so an outer block still covers the whole example.
+// With --stdin a fence opened above the diff is unseen, so every marker counts there.
+const EXAMPLE_SCOPE = /slop-check-ignore-(?:file|start|end)(?![\w-])/g;
+
+export function markerContext(path, lines, fenceKnown = true) {
+  if (!isMarkdownFile({ extension: getRuleExtension(path) })) {
+    return { lines, fenced: null };
+  }
+  const fenced = markdownFenceLines(lines);
+  if (!fenceKnown || !fenced.size) return { lines, fenced };
+  const markers = lines.map((line) => {
+    if (!fenced.has(line.number) || !line.text.includes(IGNORE_MARKER)) return line;
+    return { ...line, text: line.text.replace(EXAMPLE_SCOPE, '') };
+  });
+  return { lines: markers, fenced };
+}
+
 // What the file markers of a file turn off for the whole file: null, 'all' or a Set of rule ids.
 export function ignoredRulesForFile(lines) {
   let ignored = null;
@@ -198,7 +216,7 @@ function findingsAfterDeleting(parts, enabled, isDeleted) {
     }
     return { part, lines, numbers };
   });
-  const ignored = ignoredRulesForFile(copies.flatMap((copy) => copy.lines));
+  const ignored = ignoredRulesForFile(copies.flatMap(({ part, lines }) => markerContext(part.path, lines).lines));
   if (ignored === 'all') {
     return [];
   }
@@ -227,7 +245,10 @@ function rulesByLine(part, enabled) {
 // markers cover counts for both. An id of a rule that is off is left out, since the marker may be
 // needed when the rule is on.
 export function findUnusedIgnores(parts, enabled) {
-  const markers = parts.flatMap((part) => listMarkers(part.lines).map((marker) => ({ ...marker, part })));
+  const markers = parts.flatMap((part) => {
+    const { lines } = markerContext(part.path, part.lines);
+    return listMarkers(lines).map((marker) => ({ ...marker, part }));
+  });
   if (markers.length === 0) {
     return [];
   }
@@ -874,27 +895,50 @@ function readAddedLineData(file, info, needsCode) {
 // item. The closing fence uses the same mark and at least as many of them, with nothing after it.
 // "```js foo```" on one line is inline code, not a fence.
 const MARKDOWN_FENCE = /^(?:[\s>]|[-*+]\s|\d{1,9}[.)]\s)*(`{3,}|~{3,})(.*)$/;
+// A comment that starts a line, also in a quote or a list item, and goes on below it.
+const OPEN_HTML_COMMENT = /^ {0,3}(?:(?:>|[-*+]|\d{1,9}[.)])\s+)*<!--(?!.*-->)/;
 
 // The numbers of the lines inside a fenced code block, fences included. The whole file is needed:
 // a diff can add lines inside a fence whose opening line it does not hold.
 function markdownFenceLines(lines) {
   const inside = new Set();
   let open = null;
+  let quotes = 0;
+  let isIndented = false;
+  let inComment = false;
   for (const line of lines) {
     const match = MARKDOWN_FENCE.exec(line.text);
+    const isClosing = open !== null && match !== null && match[1][0] === open[0]
+      && match[1].length >= open.length && match[2].trim() === '';
+    // A fence in a quote ends with the quote, and one indented by four spaces ends where the text
+    // starts at the margin again, also when nothing closes it.
+    if (open !== null && (countQuotes(line.text) < quotes || (isIndented && !isClosing && /^\S/.test(line.text)))) {
+      open = null;
+    }
     if (open === null) {
+      if (inComment) {
+        inComment = !line.text.includes('-->');
+        continue;
+      }
+      inComment = OPEN_HTML_COMMENT.test(line.text);
       if (match && !(match[1][0] === '`' && match[2].includes('`'))) {
         open = match[1];
+        quotes = countQuotes(line.text);
+        isIndented = /^(?: {4}| {0,3}\t)/.test(line.text);
         inside.add(line.number);
       }
       continue;
     }
     inside.add(line.number);
-    if (match && match[1][0] === open[0] && match[1].length >= open.length && match[2].trim() === '') {
+    if (isClosing) {
       open = null;
     }
   }
   return inside;
+}
+
+function countQuotes(text) {
+  return /^[\s>]*/.exec(text)[0].split('>').length - 1;
 }
 
 export function checkFile(file, allEnabled, baseline, path = file.path) {
@@ -906,7 +950,9 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
   // Markers are read from the whole file when the caller has it (`markerLines`), so a marker on
   // an unchanged line counts. `sourceLines` is separate: it only feeds the comment reader.
   const markerLines = file.markerLines || file.sourceLines || file.lines;
-  const ignoreLines = file.skipMarkers ? [] : markerLines;
+  const context = file.markerContext || markerContext(file.path, markerLines, file.fenceKnown);
+  const { fenced } = context;
+  const ignoreLines = file.skipMarkers ? [] : context.lines;
   const fileIgnored = ignoredRulesForFile(ignoreLines);
   if (fileIgnored === 'all') {
     return [];
@@ -931,12 +977,12 @@ export function checkFile(file, allEnabled, baseline, path = file.path) {
   const testInfo = { ...info, isTest: true };
   const testRules = rules.filter((rule) => rule.appliesTo(testInfo));
   const testLines = info.extension === 'rs' && !info.isTest ? findRustTestLines(file.lines, comments) : new Set();
-  const fenced = isMarkdownFile(info) ? markdownFenceLines(markerLines) : null;
   const findings = [];
 
   for (let i = 0; i < file.lines.length; i += 1) {
     const line = file.lines[i];
-    const ownIgnored = file.skipMarkers ? null : ignoredRulesFor(line.text);
+    const markerText = file.fenceKnown !== false && fenced?.has(line.number) ? line.text.replace(EXAMPLE_SCOPE, '') : line.text;
+    const ownIgnored = file.skipMarkers ? null : ignoredRulesFor(markerText);
     const ignored = mergeIgnored(mergeIgnored(ownIgnored, blocks.get(line.number)?.rules), nextLine.get(line.number));
     if (line.text.length > MAX_LINE_LENGTH || ignored === 'all') {
       continue;

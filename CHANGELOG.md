@@ -11,6 +11,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   flags `This is a mock` and `This is a placeholder` at the start of a comment, or after a label such
   as `Note:` or `TODO`
   ([#521](https://github.com/tisankanj/slop-check/pull/521), [@maxrodes74-dot](https://github.com/maxrodes74-dot)).
+- In Markdown and MDX, `slop-check-ignore-file`, `-start` and `-end` in a code fence are examples. They no
+  longer hide findings outside the fence, and `--report-unused-ignores` does not list them
+  ([#522](https://github.com/tisankanj/slop-check/pull/522), [@jayantkjais](https://github.com/jayantkjais)).
 
 ## [1.10.0] - 2026-12-28
 
