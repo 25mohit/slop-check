@@ -597,6 +597,8 @@ describe('change-history-comment', () => {
     assertClean('change-history-comment', 'a.js', '// Added items stay in the queue until flush');
     assertClean('change-history-comment', 'a.js', '// Fixed / variable rates use the base price');
     assertClean('change-history-comment', 'a.js', '// Fixed string length for the id column');
+    assertFlags('change-history-comment', 'a.js', '// Added rate limiting');
+    assertFlags('change-history-comment', 'a.js', '// Added unit testing');
     assertClean('change-history-comment', 'a.js', '// Fixed width string');
     assertClean('change-history-comment', 'a.js', '// Fixed value referencing the table');
     assertClean('change-history-comment', 'a.js', '// Modified UTF-8 encoding');
