@@ -490,6 +490,10 @@ describe('type-escape', () => {
     assertFlags('type-escape', 'a.ts', 'const user: any = load();');
     assertFlags('type-escape', 'a.ts', 'const f = (value: any) => value;');
     assertFlags('type-escape', 'a.ts', 'const items: any[] = [];');
+    assertFlags('type-escape', 'a.ts', 'const t = y as any as T;');
+    assertFlags('type-escape', 'a.ts', 'const t = y as any satisfies T;');
+    assertFlags('type-escape', 'a.ts', 'const known = key as any in map;');
+    assert.deepEqual(ruleIds('a.tsx', ['const a = <p>Hello</p>;', 'const f = <T,>(x: any) => x;', 'const b = x as any;']), ['type-escape', 'type-escape']);
 
     const source = [
       'export function Note() {',

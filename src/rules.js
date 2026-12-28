@@ -173,7 +173,10 @@ const DEBUG_BY_EXTENSION = {
 // wrapper from one that is not (#31).
 const PHP_DEBUG_CALL = /(?<!\bfunction\s+)(?<![\w$>:])\b(var_dump|dd|dump)\s*\(/gi;
 
-const TYPESCRIPT_ESCAPES = [/\bas any\b/, /:\s*any\b(?![\w$.]|\s*\()/];
+// `any` before a plain word is prose ("any other day"), unless that word can follow a type.
+const TYPESCRIPT_ESCAPES = [
+  /(?:\bas any\b|:\s*any\b(?![\w$.]|\s*\())(?!\s+(?!(?:as|extends|instanceof|satisfies)\b|in\s+[\w$.]+\s*(?:[;,)\]}[({&|?=]|$))[A-Za-z])/,
+];
 
 const LINT_ESCAPE_EXTENSIONS = [
   ...JAVASCRIPT_EXTENSIONS, 'py', 'go', 'java', 'kt', 'kts', 'cs', 'rb', 'swift', 'rs',
@@ -1171,7 +1174,6 @@ export const RULES = [
     weight: MEDIUM,
     defaultOn: true,
     scope: 'line',
-    needsCode: true,
     message: 'The type checker was silenced instead of satisfied.',
     appliesTo: (file) => !file.isTest && (TYPESCRIPT_EXTENSIONS.includes(file.extension) || file.extension === 'py' || file.extension === 'vue' || file.extension === 'svelte'),
     check: (ctx) => {
@@ -1184,8 +1186,7 @@ export const RULES = [
       if (ctx.comment !== null && ctx.comment.startsWith('@ts-ignore')) {
         return true;
       }
-      const code = ctx.jsxCode ?? withoutJsxText(ctx.code ?? ctx.text, ctx.file.extension);
-      return !ctx.isCommentLine && matchesAny(withoutStrings(code), TYPESCRIPT_ESCAPES);
+      return !ctx.isCommentLine && matchesAny(withoutStrings(ctx.text), TYPESCRIPT_ESCAPES);
     },
   },
   {

@@ -22,9 +22,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
-- `type-escape` no longer flags the word `any` in JSX text or object values such as `{ data: any() }`
-  and `{ data: any.required() }`, while still flagging real escapes including those inside `{...}`
-  expressions in JSX ([#481](https://github.com/tisankanj/slop-check/issues/481), [@ui-gaurav](https://github.com/ui-gaurav)).
+- `type-escape` no longer flags the word `any` in prose such as `any other day` in JSX text, or object
+  values such as `{ data: any() }` and `{ data: any.required() }`
+  ([#502](https://github.com/tisankanj/slop-check/pull/502), [@ui-gaurav](https://github.com/ui-gaurav)).
 - When a positional argument is an existing path rather than a Git base, errors suggest
   the repeatable `--path` option while retaining exit code 2 and revision behavior
   ([#501](https://github.com/tisankanj/slop-check/pull/501), [@shivam6392](https://github.com/shivam6392)).
