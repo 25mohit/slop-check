@@ -118,6 +118,29 @@ test('json report has the documented keys', () => {
   assert.equal(parsed.findings.length, 4);
 });
 
+test('json report adds severity without changing file or commit findings', () => {
+  const findings = [
+    { ...RESULT.findings[0], weight: 6 },
+    { ...RESULT.findings[0], weight: 5 },
+    { ...RESULT.findings[0], weight: 4, cell: 2 },
+    { ...RESULT.findings[1], weight: 3 },
+    { ...RESULT.findings[1], weight: 2 },
+    { ...RESULT.findings[1], weight: 1 },
+  ];
+  const before = structuredClone(findings);
+  const parsed = JSON.parse(formatJson({ ...RESULT, findings }));
+  assert.deepEqual(parsed.findings, [
+    { ...before[0], severity: 'high' },
+    { ...before[1], severity: 'high' },
+    { ...before[2], severity: 'medium' },
+    { ...before[3], severity: 'medium' },
+    { ...before[4], severity: 'low' },
+    { ...before[5], severity: 'low' },
+  ]);
+  assert.deepEqual(findings, before);
+  assert.deepEqual(JSON.parse(formatJson({ ...RESULT, findings: [] })).findings, []);
+});
+
 test('text report uses singular words for one file and one line', () => {
   const one = { ...RESULT, files: 1, addedLines: 1 };
   assert.match(formatText(one, { color: false }), /1 file, 1 added line\n/);
