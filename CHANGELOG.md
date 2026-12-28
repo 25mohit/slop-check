@@ -7,6 +7,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `--rule <id>` runs only that rule, whatever the config and `overrides` say. It can be repeated
+  ([#504](https://github.com/tisankanj/slop-check/pull/504), [@ui-gaurav](https://github.com/ui-gaurav)).
 - `--json` includes the severity of each file and commit finding alongside its weight
   ([#478](https://github.com/tisankanj/slop-check/pull/478), [@senarais](https://github.com/senarais)).
 - `--output <file>` saves the selected report and keeps the text findings in the job log

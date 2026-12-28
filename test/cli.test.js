@@ -32,7 +32,7 @@ test('--version prints the package version', () => {
 test('--help lists every flag', () => {
   const { stdout, code } = run(tmpdir(), ['--help']);
   assert.equal(code, 0);
-  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--report-unused-ignores', '--stdin', '--commit-msg', '--quiet', '--stats', '--json', '--badge', '--format', '--output', '--max-score', '--fail-on', '--exit-zero', '--config', '--ignore', '--list-rules', '--init', '--explain', '--no-color', '--help', '--version']) {
+  for (const flag of ['--staged', '--all', '--baseline', '--update-baseline', '--report-unused-ignores', '--stdin', '--commit-msg', '--quiet', '--stats', '--json', '--badge', '--format', '--output', '--max-score', '--fail-on', '--exit-zero', '--config', '--ignore', '--list-rules', '--init', '--explain', '--no-color', '--help', '--version', '--rule']) {
     assert.ok(stdout.includes(flag), flag);
   }
 });
@@ -1633,4 +1633,69 @@ test('extends in .slopcheckrc.json applies base maxScore and exits 2 on missing 
   const loop = run(dir, []);
   assert.equal(loop.code, 2);
   assert.match(loop.stderr, /a\.json -> b\.json -> a\.json/);
+});
+
+test('--rule runs only the selected rules and ignores config and overrides (#381)', (t) => {
+  const dir = makeRepo(t);
+  writeFileSync(join(dir, '.slopcheckrc.json'), JSON.stringify({
+    rules: { 'empty-catch': 'off', 'em-dash': 'off' },
+    overrides: [{ files: ['src/**'], rules: { 'empty-catch': 'off', 'em-dash': 'off' } }],
+  }));
+  mkdirSync(join(dir, 'src'), { recursive: true });
+  commitFile(dir, 'src/a.js', 'try {\n  run();\n} catch (e) {}\ndebugger;\n// hello — world\n');
+
+  const single = JSON.parse(run(dir, ['--all', '--json', '--rule', 'empty-catch']).stdout);
+  assert.deepEqual(single.findings.map((f) => f.rule), ['empty-catch']);
+  assert.equal(single.score, 25);
+
+  const repeated = JSON.parse(run(dir, ['--all', '--json', '--rule', 'empty-catch', '--rule', 'em-dash']).stdout);
+  assert.deepEqual(repeated.findings.map((f) => f.rule).sort(), ['em-dash', 'empty-catch']);
+  assert.equal(repeated.score, 30);
+});
+
+test('--rule works in branch, --staged, --stdin, --all and --commit-msg modes (#381)', (t) => {
+  const dir = makeRepo(t);
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  commitFile(dir, 'a.js', 'try {\n  run();\n} catch (e) {}\ndebugger;\n');
+  const diff = git(dir, 'diff', 'main');
+
+  const branch = JSON.parse(run(dir, ['main', '--json', '--rule', 'empty-catch']).stdout);
+  assert.deepEqual(branch.findings.map((f) => f.rule), ['empty-catch']);
+
+  const all = JSON.parse(run(dir, ['--all', '--json', '--rule', 'debug-leftover']).stdout);
+  assert.deepEqual(all.findings.map((f) => f.rule), ['debug-leftover']);
+
+  const stdin = JSON.parse(run(dir, ['--stdin', '--json', '--rule', 'empty-catch'], {}, diff).stdout);
+  assert.deepEqual(stdin.findings.map((f) => f.rule), ['empty-catch']);
+
+  writeFileSync(join(dir, 'b.js'), 'try {\n  work();\n} catch (e) {}\ndebugger;\n');
+  git(dir, 'add', 'b.js');
+  const staged = JSON.parse(run(dir, ['--staged', '--json', '--rule', 'debug-leftover']).stdout);
+  assert.deepEqual(staged.findings.map((f) => f.rule), ['debug-leftover']);
+
+  const msgFile = join(dir, 'COMMIT_EDITMSG');
+  writeFileSync(msgFile, 'feat: supercharge retries\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n');
+  const commitMsg = JSON.parse(run(dir, ['--commit-msg', msgFile, '--json', '--rule', 'ai-attribution']).stdout);
+  assert.deepEqual(commitMsg.findings.map((f) => f.rule), ['ai-attribution']);
+});
+
+test('--rule rejects unknown rule ids and --update-baseline with exit 2 (#381)', (t) => {
+  const dir = makeRepo(t);
+  const unknown = run(dir, ['--all', '--rule', 'nope']);
+  assert.equal(unknown.code, 2);
+  assert.match(unknown.stderr, /^slop-check: unknown rule "nope"/);
+  assert.match(unknown.stderr, /empty-catch/);
+  assert.match(unknown.stderr, /ai-attribution/);
+
+  const conflict = run(dir, ['--all', '--rule', 'empty-catch', '--update-baseline', 'base.json']);
+  assert.equal(conflict.code, 2);
+  assert.match(conflict.stderr, /--rule cannot be used with --update-baseline/);
+
+  for (const args of [['--list-rules'], ['--explain', 'buzzword'], ['--init']]) {
+    const { code, stdout, stderr } = run(dir, [...args, '--rule', 'empty-catch']);
+    assert.equal(code, 2, args[0]);
+    assert.equal(stdout, '');
+    assert.match(stderr, /--rule only works with a check/);
+  }
+  assert.equal(run(dir, ['--all', '--report-unused-ignores', '--rule', 'empty-catch']).code, 2);
 });
