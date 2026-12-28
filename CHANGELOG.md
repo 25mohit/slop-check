@@ -8,7 +8,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Added
 
 - `--json` includes the severity of each file and commit finding alongside its weight.
-
 - `--output <file>` saves the selected report and keeps the text findings in the job log
   ([#444](https://github.com/tisankanj/slop-check/pull/444), [@stefanraito](https://github.com/stefanraito)).
 - `--stats` groups findings by rule and lists the ten files with the most points.
@@ -19,6 +18,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   rule by rule, and `ignore` and `overrides` lists are joined. Missing or broken base files,
   paths outside the repository, and loops exit 2
   ([#440](https://github.com/tisankanj/slop-check/pull/440), [@monchorox](https://github.com/monchorox)).
+
+### Fixed
+
+- `--all` checks each tracked path once during merge conflicts, including when recording a baseline
+  ([#464](https://github.com/tisankanj/slop-check/pull/464), [@9jaDevo](https://github.com/9jaDevo)).
 
 ## [1.9.0] - 2026-12-27
 
