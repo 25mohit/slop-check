@@ -397,6 +397,7 @@ test('positionals that are paths give a --path hint without changing base errors
     [dir, ['--all', 'src'], /a base only works/],
     [dir, ['clean.js', 'src/b.js'], /give at most one base/],
     [src, ['b.js'], /unknown base "b.js"/],
+    [src, ['../clean.js'], /invalid range "..\/clean.js"/],
   ]) {
     const { code, stderr, stdout } = run(cwd, args);
     assert.equal(code, 2);
@@ -408,6 +409,8 @@ test('positionals that are paths give a --path hint without changing base errors
   const typo = run(dir, ['missing-branch']);
   assert.equal(typo.code, 2);
   assert.equal(typo.stderr, 'slop-check: unknown base "missing-branch"\n');
+
+  assert.doesNotMatch(run(dir, ['..missing']).stderr, /--path/);
 
   git(dir, 'branch', 'src');
   assert.equal(run(dir, ['src']).code, 0);

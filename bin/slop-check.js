@@ -399,7 +399,13 @@ function main() {
   } else if (positionals.length > 1) {
     throw new SlopCheckError(withPathHint('give at most one base. Run slop-check --help.', positionals));
   } else if (positionals.length === 1) {
-    parseRange(positionals[0]);
+    try {
+      parseRange(positionals[0]);
+    } catch (error) {
+      // `../src` looks like a range with no base.
+      error.message = withPathHint(error.message, positionals);
+      throw error;
+    }
   }
   if (flags.format !== undefined && flags.format !== 'gitlab' && flags.format !== 'github' && flags.format !== 'sarif' && flags.format !== 'markdown') {
     throw new SlopCheckError(`unknown --format "${flags.format}". Use --format gitlab, --format github, --format sarif or --format markdown.`);

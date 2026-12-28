@@ -23,7 +23,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Fixed
 
 - When a positional argument is an existing path rather than a Git base, errors suggest
-  the repeatable `--path` option while retaining exit code 2 and revision behavior.
+  the repeatable `--path` option while retaining exit code 2 and revision behavior
+  ([#501](https://github.com/tisankanj/slop-check/pull/501), [@shivam6392](https://github.com/shivam6392)).
 - Markdown reports omit the command-line badge hint while keeping the badge itself
   ([#500](https://github.com/tisankanj/slop-check/pull/500), [@jinshanshan1237](https://github.com/jinshanshan1237)).
 - SQL files now check `/* ... */` comments across lines and after code, skipping quoted
