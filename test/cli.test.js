@@ -9,7 +9,7 @@ import { loadConfig } from '../src/config.js';
 import { RULES } from '../src/rules.js';
 import { formatAnnotations } from '../src/report.js';
 import { runCheck } from '../src/run.js';
-import { commitFile, git, makeDirtyBranch, makeRepo, makeTempDir } from './helpers.js';
+import { commitFile, git, initRepo, makeDirtyBranch, makeRepo, makeTempDir } from './helpers.js';
 
 const BIN = fileURLToPath(new URL('../bin/slop-check.js', import.meta.url));
 
@@ -592,12 +592,9 @@ test('other stdout write errors still exit 2 with the error', (t) => {
 
 test('warns on stderr and in text scope when no base branch is found', (t) => {
   const dir = makeTempDir(t, 'slop-check-trunk-');
-  const gitOpts = { cwd: dir, encoding: 'utf8' };
-  spawnSync('git', ['init', '-b', 'trunk'], gitOpts);
-  spawnSync('git', ['config', 'user.email', 'test@example.com'], gitOpts);
-  spawnSync('git', ['config', 'user.name', 'Test'], gitOpts);
+  initRepo(dir, 'trunk');
   commitFile(dir, 'base.js', 'export const ok = 1;\n');
-  spawnSync('git', ['checkout', '-b', 'feature'], gitOpts);
+  git(dir, 'checkout', '-b', 'feature');
   commitFile(dir, 'a.js', 'const a = 1;\n// ... existing code ...\n');
 
   const noBase = run(dir, []);
