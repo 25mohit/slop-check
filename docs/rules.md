@@ -180,7 +180,9 @@ Catches a test whose body cannot fail:
 - an assertion on the literal `true`: `expect(true).toBe(true)`,
   `expect(true).toEqual(true)`, `expect(true).toBeTruthy()`;
 - an empty test body: `it('removes an item', () => {})`,
-  `test('adds', async () => {})`;
+  `test('adds', async () => {})`, or an empty callback that takes a parameter,
+  such as `it('saves', async ({ page }) => {})` or `test('saves', t => {})`. A
+  `done`, `cb` or `callback` parameter is not flagged, because the test waits for it;
 - Python: a `def test_...` whose only line is `assert True`, or a one-line
   `def test_total(): pass`. `assert True` in a helper, a fixture string or a test
   with more lines is not flagged, and a `pass` on its own line is not read.
