@@ -32,7 +32,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Fixed
 
 - Signed commits keep their correct IDs and count toward `--path` checks when
-  Git's `log.showSignature` setting is on.
+  Git's `log.showSignature` setting is on
+  ([#507](https://github.com/tisankanj/slop-check/pull/507), [@DonFazen](https://github.com/DonFazen)).
 - A line that starts with a `/* */` comment, or holds two of them, is read for every comment on it,
   so a finding in the second or later comment is no longer missed
   ([#506](https://github.com/tisankanj/slop-check/pull/506), [@jay23606](https://github.com/jay23606)).
