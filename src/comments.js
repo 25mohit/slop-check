@@ -136,46 +136,55 @@ function isRegexStart(text, index) {
     return true;
   }
 
-  const previousWord = text
-    .slice(0, previous + 1)
-    .match(/[A-Za-z_$][\w$]*$/)?.[0];
+  let wordStart = previous + 1;
+  while (wordStart > 0 && /[\w$]/.test(text[wordStart - 1])) {
+    wordStart -= 1;
+  }
+  const previousWord = text.slice(wordStart, previous + 1);
 
   if (!REGEX_PREFIX_KEYWORDS.has(previousWord)) {
     return false;
   }
 
-  const beforeWord = previous - previousWord.length;
-
-  return beforeWord < 0 || !/[\w$.]/.test(text[beforeWord]);
+  return text[wordStart - 1] !== '.';
 }
 
-function skipRegexLiteral(text, start) {
-  let inCharacterClass = false;
+// One line with what its readers already found out. A tag or a regex can start at many
+// places, and each try would read the rest of the line again, which made one long line take
+// seconds.
+export function newLineMemory(text) {
+  return {
+    text,
+    lastTagEnd: text.lastIndexOf('>'),
+    braceEnds: new Map(),
+    closings: new Map(),
+    operators: new Map(),
+    tagStops: new Map(),
+    regexEnds: null,
+  };
+}
 
-  for (let i = start + 1; i < text.length; i += 1) {
+// The index of the `/` that closes the regex opened at `start`, or -1.
+function skipRegexLiteral(line, start) {
+  line.regexEnds ??= readRegexEnds(line.text);
+  return line.regexEnds[start + 1];
+}
+
+// For each index, where a regex that is open there ends. A `/` inside `[...]` closes no regex.
+// Reading from the end needs one pass, because each answer follows from the next character's.
+function readRegexEnds(text) {
+  const ends = new Int32Array(text.length + 2).fill(-1);
+  const endsInClass = new Int32Array(text.length + 2).fill(-1);
+  for (let i = text.length - 1; i >= 0; i -= 1) {
     const char = text[i];
-
-    if (char === '\\') {
-      i += 1;
-      continue;
-    }
-
-    if (char === '[') {
-      inCharacterClass = true;
-      continue;
-    }
-
-    if (char === ']') {
-      inCharacterClass = false;
-      continue;
-    }
-
-    if (char === '/' && !inCharacterClass) {
-      return i;
+    const next = char === '\\' ? i + 2 : i + 1;
+    ends[i] = char === '[' ? endsInClass[next] : ends[next];
+    endsInClass[i] = char === ']' ? ends[next] : endsInClass[next];
+    if (char === '/') {
+      ends[i] = i;
     }
   }
-
-  return -1;
+  return ends;
 }
 
 // A Rust lifetime such as 'a or 'static has no closing quote, so it is not
@@ -239,15 +248,49 @@ function isTypeHeaderContext(text, open) {
 // start and ends in an arrow after its parenthesized parameters, so it is not a tag.
 // A generic function type (`type F = <T>(x: T) => T`) or call signature
 // (`type F = { <T>(x: T): T }`) in type position is also not a tag (codex P2 on #184).
-function isGenericArrowHeader(text, open) {
-  const before = text.slice(0, open).trimEnd();
-  const typeContext = isTypeHeaderContext(text, open);
-  if (before !== '' && !typeContext && !/[=(,:;!?&|[{]$/.test(before) && !/\b(?:return|async|default)$/.test(before)) {
+function isGenericArrowHeader(line, open) {
+  const { text } = line;
+  if (!/[A-Za-z_$]/.test(text[open + 1])) {
     return false;
   }
-  let depth = 0;
+  const close = findClosing(line, open, '>');
+  if (close === -1) {
+    return false;
+  }
+  let i = close + 1;
+  while (text[i] === ' ') {
+    i += 1;
+  }
+  const paramsEnd = text[i] === '(' ? findClosing(line, i, ')') : -1;
+  if (paramsEnd === -1) {
+    return false;
+  }
+  i = paramsEnd + 1;
+  while (text[i] === ' ') {
+    i += 1;
+  }
+  const hasArrow = text.startsWith('=>', i);
+  if (!hasArrow && text[i] !== ':') {
+    return false;
+  }
+  // What stands before the header is read last, because that is the slow part on a long line.
+  if (isTypeHeaderContext(text, open)) {
+    return true;
+  }
+  const before = text.slice(0, open).trimEnd();
+  const startsExpression = before === '' || /[=(,:;!?&|[{]$/.test(before) || /\b(?:return|async|default)$/.test(before);
+  return hasArrow && startsExpression && /[=,]|\bextends\b/.test(text.slice(open + 1, close));
+}
+
+// The index of the `closer` that matches the bracket at `open`, or -1. Brackets in quotes do
+// not count. The brackets inside it are remembered too.
+function findClosing(line, open, closer) {
+  const { text, closings } = line;
+  if (closings.has(open)) {
+    return closings.get(open);
+  }
+  const waiting = [];
   let quote = null;
-  let close = -1;
   for (let i = open; i < text.length; i += 1) {
     const char = text[i];
     if (quote) {
@@ -260,75 +303,44 @@ function isGenericArrowHeader(text, open) {
     }
     if (QUOTES.includes(char)) {
       quote = char;
-    } else if (char === '<') {
-      depth += 1;
-    } else if (char === '>') {
-      depth -= 1;
-      if (depth === 0) {
-        close = i;
+    } else if (closings.has(i) && char === text[open]) {
+      if (closings.get(i) === -1) {
         break;
       }
-    }
-  }
-  if (close === -1) {
-    return false;
-  }
-  const header = text.slice(open + 1, close);
-  if (!/^[A-Za-z_$][\w$]*/.test(header) || (!typeContext && !/[=,]|\bextends\b/.test(header))) {
-    return false;
-  }
-  let i = close + 1;
-  while (text[i] === ' ') {
-    i += 1;
-  }
-  if (text[i] !== '(') {
-    return false;
-  }
-  let parens = 0;
-  quote = null;
-  for (; i < text.length; i += 1) {
-    const char = text[i];
-    if (quote) {
-      if (char === '\\') {
-        i += 1;
-      } else if (char === quote) {
-        quote = null;
-      }
-      continue;
-    }
-    if (QUOTES.includes(char)) {
-      quote = char;
-    } else if (char === '(') {
-      parens += 1;
-    } else if (char === ')') {
-      parens -= 1;
-      if (parens === 0) {
-        i += 1;
-        break;
+      i = closings.get(i);
+    } else if (char === text[open]) {
+      waiting.push(i);
+    } else if (char === closer) {
+      closings.set(waiting.pop(), i);
+      if (waiting.length === 0) {
+        return i;
       }
     }
   }
-  while (text[i] === ' ') {
-    i += 1;
-  }
-  return text.startsWith('=>', i) || (typeContext && text[i] === ':');
+  waiting.forEach((bracket) => closings.set(bracket, -1));
+  return -1;
 }
 
 // Reads a tag that starts at `open`, such as `<p>`, `<br />` or `</p>`. A `>` of an
 // operator, a comparison, or a type argument closes no tag, so that case is null.
-function readJsxTag(text, open, insideText) {
+function readJsxTag(line, open, insideText) {
+  const { text } = line;
+  if (open > line.lastTagEnd) {
+    return null;
+  }
   const next = text[open + 1] ?? '';
   // Only an opening tag can be a type argument (`Array.of<string>`); a closing one
   // always ends an element, even right after a word. Inside JSX text a word before `<`
   // is text (`Hello<b>world</b>`), so no type argument is possible there.
   const afterIdentifier = !insideText && next !== '/' && open > 0 && IDENTIFIER_CHAR.test(text[open - 1]);
-  if (!JSX_TAG_START.test(next) || afterIdentifier || isGenericArrowHeader(text, open)) {
+  if (!JSX_TAG_START.test(next) || afterIdentifier || isGenericArrowHeader(line, open)) {
     return null;
   }
   const close = text.indexOf('>', open + 1);
   // The `>` of a fragment `<>` is right after the `<`, so the `<` before it is not a `<<`.
   const closerIsOperator = close > open + 1 && NOT_A_TAG_CLOSER.has(text[close - 1]);
-  if (close === -1 || closerIsOperator || isOperatorBody(text, open + 1, close)) {
+  // An operator before the `>` makes it a comparison or a ternary, not a tag.
+  if (closerIsOperator || findStop(line, open, NOT_IN_A_TAG_BODY, line.operators) < close) {
     return null;
   }
   return {
@@ -338,38 +350,57 @@ function readJsxTag(text, open, insideText) {
   };
 }
 
-// Whether the body of a supposed tag holds an operator. A brace expression and a
-// quoted attribute value may hold any of them, so both are skipped.
-function isOperatorBody(text, from, to) {
-  let quote = null;
-  for (let i = from; i < to; i += 1) {
+// The index of the first of `stops` after the `<` at `open`, or the length of the line. A brace
+// expression and a quoted attribute value may hold any character, so both are skipped. Every
+// tag, brace and quote on the way there leads to the same place, so `known` remembers it.
+export function findStop(line, open, stops, known) {
+  const { text } = line;
+  const passed = [];
+  let i = open;
+  while (i < text.length && !stops.has(text[i])) {
     const char = text[i];
-    if (quote) {
-      if (char === '\\') {
-        i += 1;
-      } else if (char === quote) {
-        quote = null;
-      }
-      continue;
+    if (known.has(i)) {
+      i = known.get(i);
+      break;
     }
-    if (QUOTES.includes(char)) {
-      quote = char;
-    } else if (char === '{') {
-      i = skipJsxExpression(text, i) - 1;
-    } else if (NOT_IN_A_TAG_BODY.has(char)) {
-      return true;
+    if (char === '<' || char === '{' || QUOTES.includes(char)) {
+      passed.push(i);
+    }
+    if (char === '{') {
+      i = skipJsxExpression(line, i);
+    } else if (QUOTES.includes(char)) {
+      i = skipQuote(text, i);
+    } else {
+      i += 1;
     }
   }
-  return false;
+  passed.forEach((index) => known.set(index, i));
+  return i;
+}
+
+// The index after the quote that closes the one at `open`, or the length of the line.
+function skipQuote(text, open) {
+  for (let i = open + 1; i < text.length; i += 1) {
+    if (text[i] === '\\') {
+      i += 1;
+    } else if (text[i] === text[open]) {
+      return i + 1;
+    }
+  }
+  return text.length;
 }
 
 // The index after the `}` that closes the expression opened at `open`, where
-// braces and quotes nest (codex P2 on #184).
-function skipJsxExpression(text, open) {
-  let depth = 0;
+// braces and quotes nest (codex P2 on #184). The braces inside it are remembered too.
+export function skipJsxExpression(line, open) {
+  const { text, braceEnds } = line;
+  if (braceEnds.has(open)) {
+    return braceEnds.get(open);
+  }
+  const openBraces = [open];
   let quote = null;
   const interpolation = [];
-  for (let i = open; i < text.length; i += 1) {
+  for (let i = open + 1; i < text.length; i += 1) {
     const char = text[i];
     if (quote) {
       if (char === '\\') {
@@ -401,16 +432,16 @@ function skipJsxExpression(text, open) {
     if (char === '/' && text[i + 1] === '*') {
       const end = text.indexOf('*/', i + 2);
       if (end === -1) {
-        return text.length;
+        break;
       }
       i = end + 1;
       continue;
     }
     if (char === '/' && text[i + 1] === '/') {
-      return text.length;
+      break;
     }
     if (char === '/' && isRegexStart(text, i)) {
-      const regexEnd = skipRegexLiteral(text, i);
+      const regexEnd = skipRegexLiteral(line, i);
       if (regexEnd !== -1) {
         i = regexEnd;
         continue;
@@ -419,14 +450,19 @@ function skipJsxExpression(text, open) {
     if (QUOTES.includes(char)) {
       quote = char;
     } else if (char === '{') {
-      depth += 1;
+      if (braceEnds.has(i)) {
+        i = braceEnds.get(i) - 1;
+      } else {
+        openBraces.push(i);
+      }
     } else if (char === '}') {
-      depth -= 1;
-      if (depth === 0) {
+      braceEnds.set(openBraces.pop(), i + 1);
+      if (openBraces.length === 0) {
         return i + 1;
       }
     }
   }
+  openBraces.forEach((brace) => braceEnds.set(brace, text.length));
   return text.length;
 }
 
@@ -441,6 +477,7 @@ function readJsxText(text) {
   // Each open element is one entry, so closing a child returns to its parent's
   // text instead of ending it.
   const open = [];
+  const line = newLineMemory(text);
   let quote = null;
 
   for (let i = 0; i < text.length; i += 1) {
@@ -470,14 +507,15 @@ function readJsxText(text) {
     if (open.length > 0) {
       if (char === '{') {
         // `{` switches back to JavaScript: it and its expression are not JSX text.
-        i = skipJsxExpression(text, i) - 1;
+        i = skipJsxExpression(line, i) - 1;
         continue;
       }
       mask[i] = 1;
       if (char === '<') {
-        const tag = readJsxTag(text, i, true);
+        const tag = readJsxTag(line, i, true);
         if (tag) {
           // A position inside a tag is not text, even for a child element.
+          mask[i] = 0;
           i = tag.end;
           if (tag.closing) {
             open.pop();
@@ -492,7 +530,7 @@ function readJsxText(text) {
     if (QUOTES.includes(char)) {
       quote = char;
     } else if (char === '<') {
-      const tag = readJsxTag(text, i, false);
+      const tag = readJsxTag(line, i, false);
       if (tag) {
         i = tag.end;
         if (!tag.closing && !tag.selfClosing) {
@@ -508,6 +546,7 @@ function readJsxText(text) {
 function findInlineMarker(text, marker, extension, state, code) {
   let quote = state?.quote ?? null;
   let rustRaw = state?.rustRaw ?? false;
+  const line = newLineMemory(text);
   // A line without `<` holds no tag, so it holds no JSX text either.
   const jsx = JSX_EXTENSIONS.has(extension) && text.includes('<') ? readJsxText(text) : null;
   // Each open ${...} expression has its own brace depth; a nested template
@@ -653,7 +692,7 @@ function findInlineMarker(text, marker, extension, state, code) {
     }
 
     if ((marker === '//' || marker === '/*') && extension !== 'go' && extension !== 'rs' && char === '/' && isRegexStart(text, i)) {
-      const regexEnd = skipRegexLiteral(text, i);
+      const regexEnd = skipRegexLiteral(line, i);
 
       if (regexEnd !== -1) {
         code?.push('""');

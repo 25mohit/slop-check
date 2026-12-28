@@ -31,6 +31,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `placeholder-test` finds a test below a JSX element that opens and closes on one line.
+- A very long line of brackets and slashes in a JavaScript, TypeScript or C-style file no longer
+  slows the check down.
 - Signed commits keep their correct IDs and count toward `--path` checks when
   Git's `log.showSignature` setting is on
   ([#507](https://github.com/tisankanj/slop-check/pull/507), [@DonFazen](https://github.com/DonFazen)).

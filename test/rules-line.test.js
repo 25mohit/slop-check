@@ -1086,6 +1086,39 @@ describe('speed', () => {
 });
 
 describe('placeholder-test', () => {
+  test('finds a test below an element that opens and closes on one line', () => {
+    for (const element of ['<p>Hello</p>', '<p>{name}</p>', '<b>a</b><i>b</i>']) {
+      const lines = ["it('shows it', () => {", `  render(${element});`, '});', "it('works', () => {", '  expect(true).toBe(true);', '});'];
+      assert.deepEqual(ruleIds('a.test.tsx', lines), ['placeholder-test'], element);
+    }
+  });
+
+  test('a line that is too long for the rules still counts for the lines below it', () => {
+    const long = 'x'.repeat(1000);
+    const below = ["it('works', () => {", '  expect(true).toBe(true);', '});', '// Let me check the value'];
+    for (const line of [
+      `const a = <p>press \` ${long}</p>;`,
+      `const a = <p>files in src/* ${long}</p>;`,
+      `const r = /[/*]|${long}/;`,
+      `const a = <div>${'<i/>'.repeat(300)}</div>;`,
+    ]) {
+      assert.deepEqual(ruleIds('a.test.tsx', [line, ...below]), ['placeholder-test', 'narration-comment'], line.slice(0, 30));
+    }
+    const text = ['const a = (', `  <div>${'<i/>'.repeat(300)}<pre>`, '    expect(true).toBe(true);', '  </pre></div>', ');'];
+    assert.deepEqual(ruleIds('a.test.tsx', text), []);
+  });
+
+  test('reads long tag-like lines quickly', () => {
+    // Processor time, so other work on the machine cannot fail this test.
+    const start = process.cpuUsage();
+    for (const pattern of ['<a{(/[', '/><${a', '>/<a{', '/[', '<p>{', '=<a', '<a ', '{<a}', '<T,>(']) {
+      ruleIds('a.test.tsx', [`${pattern.repeat(20000).slice(0, 40000)}&>`]);
+    }
+    const { user, system } = process.cpuUsage(start);
+    const milliseconds = (user + system) / 1000;
+    assert.ok(milliseconds < 1500, `took ${milliseconds} ms`);
+  });
+
   test('flags a test that cannot fail (#186)', () => {
     assertFlags('placeholder-test', 'test/cart.test.js', '  expect(true).toBe(true);');
     assertFlags('placeholder-test', 'test/cart.test.ts', 'expect(true).toEqual(true)');
