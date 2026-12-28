@@ -710,6 +710,14 @@ describe('disclaimer-comment', () => {
     assertClean('disclaimer-comment', 'a.js', '// This is a simple wrapper around fetch');
     assertClean('disclaimer-comment', 'a.test.js', '// This is a mock of the payment API');
   });
+  test('only reads mock and placeholder disclaimers at the start or after a label (#490)', () => {
+    assertClean('disclaimer-comment', 'a.js', '// A null token means this is a mock tag');
+    assertClean('disclaimer-comment', 'a.js', '/** Returns true if this is a mock location. */');
+    assertClean('disclaimer-comment', 'a.js', '// -1 means this is a placeholder row');
+    assertFlags('disclaimer-comment', 'a.js', '// This is a placeholder');
+    assertFlags('disclaimer-comment', 'a.js', '// Note: this is a mock implementation');
+    assertClean('disclaimer-comment', 'a.test.js', '// Note: this is a mock implementation');
+  });
   test('leaves explanations alone (calibration)', () => {
     assertClean('disclaimer-comment', 'a.js', '// Without this you would need to');
     assertClean('disclaimer-comment', 'a.py', "# For simplicity, we're going to assume that the client cert is");

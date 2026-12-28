@@ -237,8 +237,8 @@ const DISCLAIMERS = [
   /\bin production,? you (?:would|should|might)\b/i,
 ];
 // A test file labels its fake with these words, which is why the rule skips them there.
-// The same words in production code are still a disclaimer.
-const TEST_DISCLAIMERS = [/\bthis is a (?:mock|placeholder)\b/i];
+// In the middle of a sentence they can describe real behavior, e.g. "if this is a mock location".
+const TEST_DISCLAIMERS = [/^(?:[a-z]+:\s*)?this is a (?:mock|placeholder)\b/i];
 
 const PLACEHOLDER_VALUES = [
   /your[-_ ]?(?:api[-_ ]?key|secret|token|password)[-_ ]?here/i,

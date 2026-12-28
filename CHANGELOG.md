@@ -31,6 +31,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `disclaimer-comment` now allows descriptions such as `Returns true if this is a mock location`
+  while still flagging `This is a mock` and `This is a placeholder` at the start or after a label.
 - `placeholder-test` finds a test below a JSX element that opens and closes on one line.
 - A very long line of brackets and slashes in a JavaScript, TypeScript or C-style file no longer
   slows the check down.
