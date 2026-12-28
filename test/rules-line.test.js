@@ -718,6 +718,14 @@ describe('disclaimer-comment', () => {
     assertFlags('disclaimer-comment', 'a.js', '// Note: this is a mock implementation');
     assertClean('disclaimer-comment', 'a.test.js', '// Note: this is a mock implementation');
   });
+  test('recognizes disclaimers after documentation markers', () => {
+    assertFlags('disclaimer-comment', 'lib.rs', '//! This is a mock implementation.');
+    assertFlags('disclaimer-comment', 'lib.rs', '/*! This is a placeholder implementation. */');
+    assertFlags('disclaimer-comment', 'a.cpp', '//! Note: this is a mock implementation');
+    assertFlags('disclaimer-comment', 'a.cpp', '/*! This is a placeholder. */');
+    assertClean('disclaimer-comment', 'lib.rs', '//! Returns true if this is a mock location.');
+    assertClean('disclaimer-comment', 'a.test.cpp', '/*! This is a placeholder. */');
+  });
   test('leaves explanations alone (calibration)', () => {
     assertClean('disclaimer-comment', 'a.js', '// Without this you would need to');
     assertClean('disclaimer-comment', 'a.py', "# For simplicity, we're going to assume that the client cert is");
