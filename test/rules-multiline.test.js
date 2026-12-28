@@ -1166,6 +1166,23 @@ describe('Markdown ignore examples (#461)', () => {
     assert.deepEqual(ruleIds('README.md', doc), ['chat-reply-markdown']);
   });
 
+  test('a fence mark that opens no fence leaves a real marker alone', () => {
+    const block = ['<!-- slop-check-ignore-start -->', 'It is a game-changer.', '<!-- slop-check-ignore-end -->'];
+    for (const before of [['> ```', '> a quote', ''], ['<!--', '```', '-->'], ['Write:', '', '    ```', ''], ['- <!--', '  ```', '  -->']]) {
+      assert.deepEqual(ruleIds('README.md', lines(...before, ...block)), []);
+    }
+  });
+
+  test('a fence in a list or a quote is still an example', () => {
+    const marker = '<!-- slop-check-ignore-file -->';
+    const list = ['- a step', '', '    ```', `    ${marker}`, '    ```', ''];
+    const quote = ['> ```', `> ${marker}`, '> ```', ''];
+    const tab = ['<Tab>', '    ```', `    ${marker}`, '    ```', '</Tab>'];
+    for (const example of [list, quote, tab]) {
+      assert.deepEqual(ruleIds('README.md', lines(...example, reply)), ['chat-reply-markdown']);
+    }
+  });
+
   test('line and next-line markers still apply inside examples', () => {
     const doc = lines('```', 'It is a game-changer.', '<!-- slop-check-ignore-next-line -->',
       'It is a game-changer.', 'It is a game-changer. <!-- slop-check-ignore -->', '```');

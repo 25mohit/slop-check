@@ -1486,3 +1486,10 @@ test('unused ignores leave file and block examples alone (#461)', (t) => {
   const doc = ['~~~', '<!-- slop-check-ignore-file -->', '<!-- slop-check-ignore-start -->', '~~~'];
   assert.deepEqual(unusedIgnores(t, doc, { path: 'doc.mdx' }), []);
 });
+
+test('a real marker in a diff that starts inside a fence still works with --stdin (#461)', (t) => {
+  const dir = makeTempDir(t, 'slop-check-stdin-fence-');
+  const added = ['last sample line', '```', '<!-- slop-check-ignore-start -->', 'It is a game-changer.', '<!-- slop-check-ignore-end -->'];
+  const diffText = `--- a/doc.md\n+++ b/doc.md\n@@ -3,0 +4,5 @@\n${added.map((line) => `+${line}\n`).join('')}`;
+  assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode: 'stdin', diffText })), []);
+});
