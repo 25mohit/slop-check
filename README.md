@@ -891,8 +891,9 @@ Thank you to everyone who has made slop-check better:
 [Shivam Dwivedi](https://github.com/shivam6392),
 [Gaurav Arya](https://github.com/ui-gaurav),
 [sama Pyb](https://github.com/Pybsama),
-[JP](https://github.com/handcraftedbygod) and
-[Abdelazziz Fezani](https://github.com/DonFazen).
+[JP](https://github.com/handcraftedbygod),
+[Abdelazziz Fezani](https://github.com/DonFazen) and
+[maxrodes74-dot](https://github.com/maxrodes74-dot).
 
 Want your name here? Pick up a [good first issue](https://github.com/tisankanj/slop-check/labels/good%20first%20issue).
 If you have already contributed, starring the repo also helps other developers find it.
