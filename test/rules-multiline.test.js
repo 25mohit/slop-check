@@ -1145,3 +1145,30 @@ test('ignores catch examples inside PowerShell and Swift multiline strings', () 
     assert.deepEqual(checkFile({ path: file, lines: added }, new Set(['empty-catch'])).map((f) => f.line), [4]);
   }
 });
+
+describe('Markdown ignore examples (#461)', () => {
+  const reply = 'Certainly! Here is the updated README:';
+
+  test('a file or block marker in an example cannot hide later prose', () => {
+    for (const path of ['README.md', 'page.mdx']) {
+      for (const marker of ['file', 'start']) {
+        const doc = lines('~~~html', `<!-- slop-check-ignore-${marker} -->`, '~~~', reply);
+        assert.deepEqual(ruleIds(path, doc), ['chat-reply-markdown']);
+      }
+    }
+  });
+
+  test('an end marker in an example cannot close a real block', () => {
+    const doc = lines(
+      '<!-- slop-check-ignore-start -->', '```md', '<!-- slop-check-ignore-end -->', '```',
+      reply, '<!-- slop-check-ignore-end -->', reply,
+    );
+    assert.deepEqual(ruleIds('README.md', doc), ['chat-reply-markdown']);
+  });
+
+  test('line and next-line markers still apply inside examples', () => {
+    const doc = lines('```', 'It is a game-changer.', '<!-- slop-check-ignore-next-line -->',
+      'It is a game-changer.', 'It is a game-changer. <!-- slop-check-ignore -->', '```');
+    assert.deepEqual(ruleIds('README.md', doc), ['buzzword']);
+  });
+});

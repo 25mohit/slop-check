@@ -1469,3 +1469,20 @@ test('unused ignore markers in a notebook name the cell (#386)', (t) => {
     { file: 'a.ipynb', cell: 2, line: 2, marker: 'slop-check-ignore', rules: [] },
   ]);
 });
+
+test('a fenced file marker is an example in full and partial checks (#461)', (t) => {
+  const dir = makeRepo(t);
+  const doc = '```html\n<!-- slop-check-ignore-file -->\n```\n';
+  commitFile(dir, 'doc.md', doc);
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  writeFileSync(join(dir, 'doc.md'), doc + 'Certainly! Here is the updated README:\n');
+  git(dir, 'add', 'doc.md');
+  for (const mode of ['all', 'staged', 'branch']) {
+    assert.deepEqual(ruleIds(runCheck({ cwd: dir, mode })), ['chat-reply-markdown']);
+  }
+});
+
+test('unused ignores leave file and block examples alone (#461)', (t) => {
+  const doc = ['~~~', '<!-- slop-check-ignore-file -->', '<!-- slop-check-ignore-start -->', '~~~'];
+  assert.deepEqual(unusedIgnores(t, doc, { path: 'doc.mdx' }), []);
+});

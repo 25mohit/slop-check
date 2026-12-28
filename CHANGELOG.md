@@ -31,6 +31,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- File and block markers in Markdown and MDX code fences no longer hide findings outside
+  the example or appear in `--report-unused-ignores` (#461).
 - `placeholder-test` finds a test below a JSX element that opens and closes on one line.
 - A very long line of brackets and slashes in a JavaScript, TypeScript or C-style file no longer
   slows the check down.
