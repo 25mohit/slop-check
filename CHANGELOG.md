@@ -22,7 +22,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
-- Markdown reports omit the command-line badge hint while keeping the badge itself.
+- Markdown reports omit the command-line badge hint while keeping the badge itself
+  ([#500](https://github.com/tisankanj/slop-check/pull/500), [@jinshanshan1237](https://github.com/jinshanshan1237)).
 - SQL files now check `/* ... */` comments across lines and after code, skipping quoted
   markers and optimizer hints
   ([#499](https://github.com/tisankanj/slop-check/pull/499), [@SpringYearn](https://github.com/SpringYearn)).
