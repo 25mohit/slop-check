@@ -5,6 +5,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ## [Unreleased]
 
+### Fixed
+
+- `disclaimer-comment` allows descriptions such as `Returns true if this is a mock location`. It still
+  flags `This is a mock` and `This is a placeholder` at the start of a comment, or after a label such
+  as `Note:` or `TODO`
+  ([#521](https://github.com/tisankanj/slop-check/pull/521), [@maxrodes74-dot](https://github.com/maxrodes74-dot)).
+
 ## [1.10.0] - 2026-12-28
 
 ### Added
