@@ -1257,6 +1257,19 @@ test('--format markdown prints the report with links to the docs of this version
   assert.doesNotMatch(stdout, /<!-- slop-check/);
 });
 
+test('--format markdown leaves out the badge hint; the text report keeps it (#491)', (t) => {
+  const dir = makeDirtyBranch(t);
+  const md = run(dir, ['--format', 'markdown']);
+  const text = run(dir, ['--no-color']);
+  assert.equal(md.code, 0);
+  assert.equal(text.code, 0);
+  assert.equal(md.stderr, '');
+  assert.equal(text.stderr, '');
+  assert.match(md.stdout, /^1 high, 0 medium, 0 low\.$/m);
+  assert.doesNotMatch(md.stdout, /Run with --badge/);
+  assert.match(text.stdout, /^1 high, 0 medium, 0 low\.  Run with --badge to add it to your README\.$/m);
+});
+
 test('--format markdown checks notebooks, and github, gitlab and sarif do not', (t) => {
   const dir = makeRepo(t);
   commitFile(dir, 'a.ipynb', JSON.stringify({ cells: [{ cell_type: 'code', source: 'print("here")' }] }));

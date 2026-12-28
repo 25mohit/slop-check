@@ -585,6 +585,7 @@ describe('change-history-comment', () => {
     assertFlags('change-history-comment', 'a.js', '// Updated to use the new API');
     assertFlags('change-history-comment', 'a.js', '// Changed from map to set');
     assertFlags('change-history-comment', 'a.js', '// Added error handling');
+    assertFlags('change-history-comment', 'a.js', '// Removed input logging');
     assertFlags('change-history-comment', 'a.py', '# Fixed the bug where');
     assertFlags('change-history-comment', 'a.js', '// New: retry');
     assertFlags('change-history-comment', 'a.js', '// Converted to use the shared clock');
@@ -596,6 +597,12 @@ describe('change-history-comment', () => {
     assertClean('change-history-comment', 'a.js', '// Added items stay in the queue until flush');
     assertClean('change-history-comment', 'a.js', '// Fixed / variable rates use the base price');
     assertClean('change-history-comment', 'a.js', '// Fixed string length for the id column');
+    assertFlags('change-history-comment', 'a.js', '// Added rate limiting');
+    assertFlags('change-history-comment', 'a.js', '// Added unit testing');
+    assertClean('change-history-comment', 'a.js', '// Fixed width string');
+    assertClean('change-history-comment', 'a.js', '// Fixed value referencing the table');
+    assertClean('change-history-comment', 'a.js', '// Modified UTF-8 encoding');
+    assertClean('change-history-comment', 'a.js', '// Updated audio mixing rule');
     assertClean('change-history-comment', 'a.js', '// Updated mapping table lives in the cache');
     assertClean('change-history-comment', 'a.js', "// Added to each user's roles; roles already there stay.");
     const continued = ruleIds('a.js', ['// The proxy check runs once the middleware is', '// added to the chain.']);
