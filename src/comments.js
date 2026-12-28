@@ -112,6 +112,40 @@ function cleanHtmlComment(text) {
   return text.replace(/^<!--/, '').replace(/--!?>\s*$/, '').trim();
 }
 
+// HTML quotes have meaning inside a tag, not in the text between tags.
+export function readHtmlComments(text, state = {}) {
+  const comments = [];
+  let markupText = '';
+  let visibleText = '';
+  let at = 0;
+  let i = 0;
+  while (i < text.length) {
+    const char = text[i];
+    if (state.quote) {
+      if (char === state.quote) state.quote = null;
+      i += 1;
+    } else if (state.inComment || text.startsWith('<!--', i)) {
+      const start = state.inComment ? i : i + 4;
+      const end = findHtmlCommentEnd(text, start);
+      const stop = end === -1 ? text.length : end;
+      comments.push(state.inComment
+        ? text.slice(i, stop).replace(/--!?>\s*$/, '').trim()
+        : cleanHtmlComment(text.slice(i, stop)));
+      markupText += ' '.repeat(i - at) + text.slice(i, stop);
+      visibleText += text.slice(at, i) + ' '.repeat(stop - i);
+      at = stop;
+      i = stop;
+      state.inComment = end === -1;
+    } else {
+      if (state.inTag && (char === '"' || char === "'")) state.quote = char;
+      else if (state.inTag && char === '>') state.inTag = false;
+      else if (char === '<' && /[A-Za-z/!?]/.test(text[i + 1] || '')) state.inTag = true;
+      i += 1;
+    }
+  }
+  return { comments, markupText: markupText + ' '.repeat(text.length - at), visibleText: visibleText + text.slice(at) };
+}
+
 function isRegexStart(text, index) {
   let previous = index - 1;
 
@@ -985,14 +1019,8 @@ export function getComment(text, style, extension = '', state = null, info = {})
   }
   const trimmed = text.trimStart();
 
-  if (style === 'html' && !state?.quote) {
-    const htmlStart = trimmed.indexOf('<!--');
-    if (htmlStart !== -1 && (htmlStart === 0 || /\s/.test(trimmed[htmlStart - 1]))) {
-      const htmlEnd = findHtmlCommentEnd(trimmed, htmlStart + 4);
-      const slice = htmlEnd === -1 ? trimmed.slice(htmlStart) : trimmed.slice(htmlStart, htmlEnd);
-      return cleanHtmlComment(slice);
-    }
-    return null;
+  if (style === 'html') {
+    return readHtmlComments(text, state ?? {}).comments[0] ?? null;
   }
 
   if ((style === 'slash' || style === 'css') && !state?.quote) {
