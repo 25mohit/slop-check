@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { writeFileSync, appendFileSync, mkdirSync, symlinkSync, chmodSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, mkdirSync, symlinkSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { makePathFilter, runCheck } from '../src/run.js';
 import { git as runGit, SlopCheckError } from '../src/git.js';
@@ -1192,6 +1192,38 @@ test('--staged reads the generated header from the staged copy, not from disk', 
   git(dir, 'add', 'pet.ts');
   writeFileSync(join(dir, 'pet.ts'), '// @generated\nconst a = x as any;\n');
   assert.equal(runCheck({ cwd: dir, mode: 'staged' }).findings.length, 1);
+});
+
+test('all scans and baseline updates count a conflicted path once (#458)', (t) => {
+  const cwd = makeRepo(t);
+  git(cwd, 'checkout', '-q', '-b', 'other');
+  commitFile(cwd, 'clean.js', 'debugger;\n');
+  git(cwd, 'checkout', '-q', 'main');
+  commitFile(cwd, 'clean.js', 'const a = 2;\n');
+  assert.throws(() => git(cwd, 'merge', 'other'), { status: 1 });
+  assert.equal(git(cwd, 'ls-files', '-u').trim().split('\n').length, 3);
+
+  const file = join(cwd, 'clean.js');
+  const content = readFileSync(file, 'utf8');
+  const lines = content.trimEnd().split('\n');
+  const scan = (flags = {}) => runCheck({ cwd, mode: 'all', ...flags });
+  const result = scan();
+  assert.equal(result.files, 1);
+  assert.equal(result.addedLines, lines.length);
+  assert.deepEqual(result.findings.map(({ rule, file, line }) => [rule, file, line]), [
+    ['debug-leftover', 'clean.js', lines.findIndex(line => line.trim() === 'debugger;') + 1],
+  ]);
+
+  const baseline = 'conflict.json';
+  scan({ updateBaseline: baseline });
+  assert.equal(JSON.parse(readFileSync(join(cwd, baseline), 'utf8')).findings.length, 1);
+  assert.equal(scan({ baseline }).baselined, 1);
+  assert.equal(scan({ baseline }).score, 0);
+
+  appendFileSync(file, 'debugger;\n');
+  const newFinding = scan({ baseline });
+  assert.equal(newFinding.baselined, 1);
+  assert.equal(newFinding.findings.length, 1);
 });
 
 test('a baseline matches trimmed lines by rule and file, once per recorded copy', (t) => {

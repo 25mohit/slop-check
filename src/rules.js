@@ -173,7 +173,10 @@ const DEBUG_BY_EXTENSION = {
 // wrapper from one that is not (#31).
 const PHP_DEBUG_CALL = /(?<!\bfunction\s+)(?<![\w$>:])\b(var_dump|dd|dump)\s*\(/gi;
 
-const TYPESCRIPT_ESCAPES = [/\bas any\b/, /:\s*any\b(?![\w$])/];
+// `any` before a plain word is prose ("any other day"), unless that word can follow a type.
+const TYPESCRIPT_ESCAPES = [
+  /(?:\bas any\b|:\s*any\b(?![\w$.]|\s*\())(?!\s+(?!(?:as|extends|instanceof|satisfies)\b|in\s+[\w$.]+\s*(?:[;,)\]}[({&|?=]|$))[A-Za-z])/,
+];
 
 const LINT_ESCAPE_EXTENSIONS = [
   ...JAVASCRIPT_EXTENSIONS, 'py', 'go', 'java', 'kt', 'kts', 'cs', 'rb', 'swift', 'rs',
@@ -203,6 +206,7 @@ const HISTORY_NEXT_WORDS = [
   'the', 'a', 'an', 'this', 'that', 'support', 'proper', 'missing', 'new', 'unused', 'extra',
   'redundant', 'old',
 ];
+const HISTORY_ACTION_NOUNS = ['handling', 'logging', 'checking', 'caching', 'parsing', 'rendering', 'tracking', 'limiting', 'testing'];
 
 const NARRATION_PAST_VERBS = 'added|updated|fixed|removed|changed|implemented|created|refactored|modified|replaced|moved|adjusted|ensured|handled|wrapped|extracted|simplified|cleaned|restored|rewritten|switched|introduced|made|renamed|converted|included|optimized|corrected|improved';
 const NARRATION_FUTURE_VERBS = 'add|update|fix|remove|change|implement|create|refactor|modify|replace|move|adjust|ensure|handle|wrap|extract|simplify|clean|restore|rewrite|switch|introduce|make|rename|convert|include|optimize|correct|improve';
@@ -681,7 +685,7 @@ function isHistoryComment(comment) {
   if (HISTORY_NEXT_WORDS.includes(nextWords[0])) {
     return true;
   }
-  return nextWords[1].endsWith('ing');
+  return HISTORY_ACTION_NOUNS.includes(nextWords[1]);
 }
 
 // True when only blank lines sit between `rescue` and `end`. A comment or any
