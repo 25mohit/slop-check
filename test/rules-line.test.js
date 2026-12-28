@@ -479,6 +479,38 @@ describe('type-escape', () => {
     assertClean('type-escape', 'a.tsx', 'const t = y as unknown as T;');
     assertClean('type-escape', 'test/hooks.ts', 'parent.extend((options: any) => {');
   });
+  test('ignores JSX text and object values named any, while keeping real escapes (#481)', () => {
+    assertClean('type-escape', 'a.tsx', 'return <p>Use any value here: any option works</p>;');
+    assertClean('type-escape', 'a.tsx', 'return <p>Cast x as any in the docs</p>;');
+    assertClean('type-escape', 'a.ts', 'const schema = { data: any() };');
+    assertClean('type-escape', 'a.ts', 'const schema = { data: any.required() };');
+    assertClean('type-escape', 'a.ts', 'const schema = { data: any () };');
+
+    assertFlags('type-escape', 'a.tsx', 'return <p>{x as any}</p>;');
+    assertFlags('type-escape', 'a.ts', 'const user: any = load();');
+    assertFlags('type-escape', 'a.ts', 'const f = (value: any) => value;');
+    assertFlags('type-escape', 'a.ts', 'const items: any[] = [];');
+    assertFlags('type-escape', 'a.ts', 'const t = y as any as T;');
+    assertFlags('type-escape', 'a.ts', 'const t = y as any satisfies T;');
+    assertFlags('type-escape', 'a.ts', 'const known = key as any in map;');
+    assert.deepEqual(ruleIds('a.tsx', ['const a = <p>Hello</p>;', 'const f = <T,>(x: any) => x;', 'const b = x as any;']), ['type-escape', 'type-escape']);
+
+    const source = [
+      'export function Note() {',
+      '  return (',
+      '    <p>',
+      '      Value: any item is fine',
+      '    </p>',
+      '  );',
+      '}',
+    ];
+    const file = {
+      path: 'a.tsx',
+      lines: source.slice(3, 4).map((text, index) => ({ number: index + 4, text })),
+      sourceLines: source.map((text, index) => ({ number: index + 1, text })),
+    };
+    assert.deepEqual(checkFile(file, DEFAULT_RULES), []);
+  });
 });
 
 test('checks each Python suppression on a line once per rule (#257)', () => {
@@ -585,6 +617,7 @@ describe('change-history-comment', () => {
     assertFlags('change-history-comment', 'a.js', '// Updated to use the new API');
     assertFlags('change-history-comment', 'a.js', '// Changed from map to set');
     assertFlags('change-history-comment', 'a.js', '// Added error handling');
+    assertFlags('change-history-comment', 'a.js', '// Removed input logging');
     assertFlags('change-history-comment', 'a.py', '# Fixed the bug where');
     assertFlags('change-history-comment', 'a.js', '// New: retry');
     assertFlags('change-history-comment', 'a.js', '// Converted to use the shared clock');
@@ -596,6 +629,12 @@ describe('change-history-comment', () => {
     assertClean('change-history-comment', 'a.js', '// Added items stay in the queue until flush');
     assertClean('change-history-comment', 'a.js', '// Fixed / variable rates use the base price');
     assertClean('change-history-comment', 'a.js', '// Fixed string length for the id column');
+    assertFlags('change-history-comment', 'a.js', '// Added rate limiting');
+    assertFlags('change-history-comment', 'a.js', '// Added unit testing');
+    assertClean('change-history-comment', 'a.js', '// Fixed width string');
+    assertClean('change-history-comment', 'a.js', '// Fixed value referencing the table');
+    assertClean('change-history-comment', 'a.js', '// Modified UTF-8 encoding');
+    assertClean('change-history-comment', 'a.js', '// Updated audio mixing rule');
     assertClean('change-history-comment', 'a.js', '// Updated mapping table lives in the cache');
     assertClean('change-history-comment', 'a.js', "// Added to each user's roles; roles already there stay.");
     const continued = ruleIds('a.js', ['// The proxy check runs once the middleware is', '// added to the chain.']);

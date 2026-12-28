@@ -1,6 +1,6 @@
 // Runs the enabled rules over one file's added lines.
 
-import { BLOCK_LINE_STAR, PHP_EXTENSIONS, consumeHeredocLine, findHtmlCommentEnd, getBlockCommentSyntax, getComment, readHashBlockLine, readTestCode, scanSlashBlock, trackAfterBlock, tracksMultilineStrings } from './comments.js';
+import { BLOCK_LINE_STAR, PHP_EXTENSIONS, consumeHeredocLine, findHtmlCommentEnd, getBlockCommentSyntax, getComment, readBlockLine, readTestCode, scanSlashBlock, trackAfterBlock, tracksMultilineStrings } from './comments.js';
 import { getLanguage, getRuleExtension, isExampleFile, isFixtureFile, isTestFile } from './languages.js';
 import { RULES, isMarkdownFile, withoutJsxTextLines } from './rules.js';
 
@@ -405,7 +405,7 @@ function readComments(lines, style, extension = '') {
   const result = [];
   const isPerl = PERL_EXTENSIONS.has(extension);
   const docstring = extension === 'py' ? pythonDocstrings() : null;
-  const block = style === 'hash' ? getBlockCommentSyntax(extension) : null;
+  const block = getBlockCommentSyntax(extension);
   const tracksStrings = tracksMultilineStrings(extension);
   let stringState = null;
   // How many block comments are open. Rust, Kotlin and Scala can have more than one.
@@ -467,7 +467,7 @@ function readComments(lines, style, extension = '') {
     }
 
     if (block) {
-      result.push({ ...readHashBlockLine(line.text, extension, stringState), startsInString: inString });
+      result.push({ ...readBlockLine(line.text, extension, stringState), startsInString: inString });
       continue;
     }
 

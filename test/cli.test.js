@@ -9,7 +9,7 @@ import { loadConfig } from '../src/config.js';
 import { RULES } from '../src/rules.js';
 import { formatAnnotations } from '../src/report.js';
 import { runCheck } from '../src/run.js';
-import { commitFile, git, makeDirtyBranch, makeRepo, makeTempDir } from './helpers.js';
+import { commitFile, git, initRepo, makeDirtyBranch, makeRepo, makeTempDir } from './helpers.js';
 
 const BIN = fileURLToPath(new URL('../bin/slop-check.js', import.meta.url));
 
@@ -386,6 +386,37 @@ test('an unknown --format, or --format with --json or --badge, exits 2', (t) => 
   assert.equal(run(dir, ['--sarif']).code, 2);
 });
 
+test('positionals that are paths give a --path hint without changing base errors', (t) => {
+  const dir = makeRepo(t);
+  const src = join(dir, 'src');
+  mkdirSync(src);
+  writeFileSync(join(src, 'b.js'), 'const b = 2;\n');
+  for (const [cwd, args, message] of [
+    [dir, ['src/b.js'], /unknown base "src\/b.js"/],
+    [dir, ['--staged', 'src/b.js'], /a base only works/],
+    [dir, ['--all', 'src'], /a base only works/],
+    [dir, ['clean.js', 'src/b.js'], /give at most one base/],
+    [src, ['b.js'], /unknown base "b.js"/],
+    [src, ['../clean.js'], /invalid range "..\/clean.js"/],
+  ]) {
+    const { code, stderr, stdout } = run(cwd, args);
+    assert.equal(code, 2);
+    assert.equal(stdout, '');
+    assert.match(stderr, message);
+    assert.match(stderr, /--path/);
+  }
+
+  const typo = run(dir, ['missing-branch']);
+  assert.equal(typo.code, 2);
+  assert.equal(typo.stderr, 'slop-check: unknown base "missing-branch"\n');
+
+  assert.doesNotMatch(run(dir, ['..missing']).stderr, /--path/);
+
+  git(dir, 'branch', 'src');
+  assert.equal(run(dir, ['src']).code, 0);
+  assert.equal(run(dir, ['--all', 'src']).stderr, 'slop-check: a base only works without --staged or --all\n');
+});
+
 test('--staged and --all together exit 2', (t) => {
   assert.equal(run(makeDirtyBranch(t), ['--staged', '--all']).code, 2);
 });
@@ -561,12 +592,9 @@ test('other stdout write errors still exit 2 with the error', (t) => {
 
 test('warns on stderr and in text scope when no base branch is found', (t) => {
   const dir = makeTempDir(t, 'slop-check-trunk-');
-  const gitOpts = { cwd: dir, encoding: 'utf8' };
-  spawnSync('git', ['init', '-b', 'trunk'], gitOpts);
-  spawnSync('git', ['config', 'user.email', 'test@example.com'], gitOpts);
-  spawnSync('git', ['config', 'user.name', 'Test'], gitOpts);
+  initRepo(dir, 'trunk');
   commitFile(dir, 'base.js', 'export const ok = 1;\n');
-  spawnSync('git', ['checkout', '-b', 'feature'], gitOpts);
+  git(dir, 'checkout', '-b', 'feature');
   commitFile(dir, 'a.js', 'const a = 1;\n// ... existing code ...\n');
 
   const noBase = run(dir, []);
@@ -1227,6 +1255,19 @@ test('--format markdown prints the report with links to the docs of this version
   assert.match(stdout, /^### Slop score: 25\/100 \(Needs a once-over\)\n\n```text\n/);
   assert.ok(stdout.includes(`/blob/v${version}/docs/rules.md#empty-catch`));
   assert.doesNotMatch(stdout, /<!-- slop-check/);
+});
+
+test('--format markdown leaves out the badge hint; the text report keeps it (#491)', (t) => {
+  const dir = makeDirtyBranch(t);
+  const md = run(dir, ['--format', 'markdown']);
+  const text = run(dir, ['--no-color']);
+  assert.equal(md.code, 0);
+  assert.equal(text.code, 0);
+  assert.equal(md.stderr, '');
+  assert.equal(text.stderr, '');
+  assert.match(md.stdout, /^1 high, 0 medium, 0 low\.$/m);
+  assert.doesNotMatch(md.stdout, /Run with --badge/);
+  assert.match(text.stdout, /^1 high, 0 medium, 0 low\.  Run with --badge to add it to your README\.$/m);
 });
 
 test('--format markdown checks notebooks, and github, gitlab and sarif do not', (t) => {
