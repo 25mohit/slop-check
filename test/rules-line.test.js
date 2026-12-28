@@ -785,7 +785,7 @@ describe('emoji-in-code', () => {
     assertClean('emoji-in-code', 'README.md', '## Done ✅');
     assertClean('emoji-in-code', 'a.js', '// Copyright © 2026');
   });
-  test('flags emoji in Python, Rust, C#, Java, Ruby and PHP log calls (#266)', () => {
+  test('flags emoji in Python, Rust, Go, C#, Java, Ruby and PHP log calls (#266, #492)', () => {
     assertFlags('emoji-in-code', 'app.py', 'logging.info("🚀 starting")');
     assertFlags('emoji-in-code', 'main.rs', 'println!("✅ ok");');
     assertFlags('emoji-in-code', 'main.rs', 'eprintln!("❌ failed");');
@@ -794,7 +794,17 @@ describe('emoji-in-code', () => {
     assertFlags('emoji-in-code', 'App.kt', 'Log.d("tag", "🔥 hot");');
     assertFlags('emoji-in-code', 'app.rb', 'puts "✅ done"');
     assertFlags('emoji-in-code', 'index.php', 'echo "🚀 hi";');
+    assertFlags('emoji-in-code', 'main.rs', 'tracing::info!("🚀 start");');
+    assertFlags('emoji-in-code', 'main.rs', 'warn!("🚀 slow");');
+    assertFlags('emoji-in-code', 'main.go', 'slog.Info("🚀 start")');
+    assertFlags('emoji-in-code', 'App.java', 'System.out.printf("🚀 %s", name);');
+    assertFlags('emoji-in-code', 'index.php', 'error_log("🚀 start");');
+    assertFlags('emoji-in-code', 'app.rb', 'logger.info "🚀 start"');
+    assertFlags('emoji-in-code', 'app.rb', "Rails.logger.warn '🚀 slow'");
     assertClean('emoji-in-code', 'app.py', 'logging.info("starting")');
+    assertClean('emoji-in-code', 'main.rs', 'let icon = "🚀";');
+    assertClean('emoji-in-code', 'main.go', 'icon := slog.String("icon", "🚀")');
+    assertClean('emoji-in-code', 'app.js', 'const text = "info!(🚀)";');
     assertClean('emoji-in-code', 'deploy.sh', 'echo "🚀 Deploying"');
     assertClean('emoji-in-code', 'Dockerfile', 'RUN echo "✅ ok"');
   });

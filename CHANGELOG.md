@@ -18,6 +18,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   paths outside the repository, and loops exit 2
   ([#440](https://github.com/tisankanj/slop-check/pull/440), [@monchorox](https://github.com/monchorox)).
 
+### Changed
+
+- `emoji-in-code` knows more log calls: Rust `trace!`, `debug!`, `info!`, `warn!` and `error!`, Go `slog.*`,
+  Java `System.out.printf`, PHP `error_log` and Ruby `logger.*` without parentheses
+  ([#492](https://github.com/tisankanj/slop-check/issues/492), [@handcraftedbygod](https://github.com/handcraftedbygod)).
+
 ## [1.9.0] - 2026-12-27
 
 ### Added

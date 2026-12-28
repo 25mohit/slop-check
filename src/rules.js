@@ -375,12 +375,14 @@ function hasSecretFallback(ctx) {
 // The copyright, registered and trademark signs count as pictographic in Unicode.
 const EMOJI = /(?![©®™])\p{Extended_Pictographic}/u;
 const EMOJI_AT_START = /^(?![©®™])\p{Extended_Pictographic}/u;
-const LOG_CALL = /\b(?:console\.(?:log|info|warn|error|debug)\s*\(|(?:logger|logging|log)\.\w+\s*\(|Console\.Write(?:Line)?\s*\(|fmt\.Print\w*\s*\(|e?println!\s*\(|println\s*\(|print\s*\()/i;
+const LOG_CALL = /\b(?:console\.(?:log|info|warn|error|debug)\s*\(|(?:logger|logging|log)\.\w+\s*\(|Console\.Write(?:Line)?\s*\(|fmt\.Print\w*\s*\(|e?println!\s*\(|println\s*\(|print\s*\(|System\.out\.printf\s*\()/i;
 // Ruby and PHP print without parentheses. `echo` counts only in PHP: a shell script talks to the
 // person who runs it, and there an emoji is not a log line.
 const LOG_STATEMENT_BY_EXTENSION = {
-  rb: /\bputs(?:\s*\(|\s+['"`])/,
-  php: /\becho(?:\s*\(|\s+['"`])/i,
+  rb: /\b(?:puts(?:\s*\(|\s+['"`])|logger\.\w+\s+['"`])/,
+  php: /\b(?:echo(?:\s*\(|\s+['"`])|error_log\s*\()/i,
+  rs: /\b(?:trace|debug|info|warn|error)!\s*\(/,
+  go: /\bslog\.(?:Debug|Info|Warn|Error)\s*\(/,
 };
 const CONFIG_EXTENSIONS = ['yml', 'yaml', 'toml'];
 
