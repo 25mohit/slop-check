@@ -721,7 +721,8 @@ function scanBlockLine(line, extension, state) {
   const isPowerShell = POWERSHELL_EXTENSIONS.has(extension);
   const isSql = extension === 'sql';
   const marker = isSql ? MARKERS.dash : MARKERS.hash;
-  const blockText = (text) => isSql ? text.trim().replace(/^\*+/, '').trimStart() : text.trim();
+  // A commented-out `--` line inside a block is still read as a comment.
+  const blockText = (text) => isSql ? text.trim().replace(/^(?:\*+|-{2,})/, '').trimStart() : text.trim();
   let quote = state?.quote ?? null;
   const text = line.trimStart();
   let i = 0;
@@ -765,7 +766,8 @@ function scanBlockLine(line, extension, state) {
 
     if (quote) {
       // Backslash is plain text in PowerShell strings; double-quoted strings escape with backtick.
-      const literal = isSql || (quote === "'" && isPowerShell);
+      // An optimizer hint has no escapes, but MySQL strings do.
+      const literal = quote === '*/' || (quote === "'" && isPowerShell);
       const escapeChar = isPowerShell && quote === '"' ? '`' : '\\';
       if (char === escapeChar && !literal) {
         i += 1;
@@ -800,6 +802,13 @@ function scanBlockLine(line, extension, state) {
       } else {
         quote = char;
       }
+      continue;
+    }
+
+    // A T-SQL name such as `[a/*b]` is not a comment. One with a quote in it is read as before.
+    const bracketName = isSql && char === '[' ? /^\[[^[\]'"]*\]/.exec(text.slice(i)) : null;
+    if (bracketName) {
+      i += bracketName[0].length - 1;
       continue;
     }
 
@@ -846,7 +855,8 @@ function scanBlockLine(line, extension, state) {
     codeParts.push(text.slice(codeStart));
   }
   if (state) {
-    state.quote = isSql || quote?.length > 1 ? quote : null;
+    // A one-character quote ends with its line, so an apostrophe hides no comment below it.
+    state.quote = quote?.length > 1 ? quote : null;
     state.blockDepth = blockDepth;
   }
 

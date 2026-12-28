@@ -874,13 +874,19 @@ test('SQL checks block and line comments in the same migration (#463)', () => {
 test('SQL resumes scanning after quoted markers, hints and block comments', () => {
   assert.deepEqual(ruleIds('a.sql', lines(
     "SELECT '/* Let me explain */';",
-    "SELECT 'a string",
-    "/* ... existing code ... */';",
     "SELECT '/*';",
     'SELECT /*+ INDEX(users idx) */ id FROM users; /*',
     ' * Let me check the index',
     ' */ SELECT 1; /* ... existing code ... */ -- Let me check the join',
   )), ['narration-comment', 'placeholder-code', 'narration-comment']);
+});
+
+test('an apostrophe in SQL hides no comment on the lines below it (#463)', () => {
+  for (const line of ["INSERT INTO t VALUES ('it\\'s');", "# don't touch", "{# don't touch #}", "PROMPT Don't stop", "\\echo don't", "SELECT [it's] FROM t"]) {
+    assert.deepEqual(ruleIds('a.sql', lines(line, '-- Let me check the join')), ['narration-comment'], line);
+  }
+  assert.deepEqual(ruleIds('a.sql', lines('SELECT [a/*b] FROM t; -- Let me check the join')), ['narration-comment']);
+  assert.deepEqual(ruleIds('a.sql', lines('\\i jobs/*.sql', '-- Let me check the join')), ['narration-comment']);
 });
 
 describe('Zig, Solidity, PowerShell and Julia comments (#195)', () => {
