@@ -1170,6 +1170,31 @@ test('--path reads * and ** like ignore does', (t) => {
   assert.deepEqual(findingFiles(twoFolders), ['packages/api/src/a.js']);
 });
 
+test('--path keeps signed commit findings when log.showSignature is on', (t) => {
+  const repo = makeRepo(t);
+  const keys = makeTempDir(t, 'slop-check-keys-');
+  const key = join(keys, 'signing');
+  const generated = spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', key]);
+  if (generated.error?.code === 'ENOENT') return t.skip('ssh-keygen is unavailable');
+  assert.equal(generated.status, 0);
+  const signers = join(keys, 'allowed_signers');
+  writeFileSync(signers, 'test@example.com ' + readFileSync(key + '.pub', 'utf8'));
+  git(repo, 'config', 'gpg.format', 'ssh');
+  git(repo, 'config', 'gpg.ssh.allowedSignersFile', signers);
+  git(repo, 'config', 'user.signingkey', key);
+  git(repo, 'config', 'commit.gpgsign', 'true');
+  git(repo, 'config', 'log.showSignature', 'true');
+  git(repo, 'checkout', '-q', '-b', 'feature');
+  commitFile(repo, 'a.js', 'const a = 2;\n', 'feat: supercharge api');
+  const sha = git(repo, 'rev-parse', 'HEAD').trim();
+
+  for (const args of [[], ['--path', 'a.js']]) {
+    const result = run(repo, ['--json', '--max-score', '0', ...args]);
+    assert.equal(result.code, 1);
+    assert.equal(JSON.parse(result.stdout).findings[0].commit, sha.slice(0, 7));
+  }
+});
+
 test('--path scores a commit that renamed a file out of the selected folder', (t) => {
   const repo = makeRepo(t);
   mkdirSync(join(repo, 'packages/api'), { recursive: true });
