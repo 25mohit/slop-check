@@ -452,7 +452,8 @@ call ...` without a word such as `add`, `harden` or `replace` is advice to the c
 so the rule skips it.
 
 Outside test files, `This is a mock` and `This is a placeholder` count only at the
-start of a comment or after a one-word label such as `Note:`. The rule flags
+start of a comment, after a one-word label such as `Note:` or `TODO(name):`, or after
+words such as `TODO`, `@todo`, `For now` or `Currently`. The rule flags
 `// Note: this is a mock implementation` and allows descriptions such as
 `// Returns true if this is a mock location`.
 

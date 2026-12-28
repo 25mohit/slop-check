@@ -716,6 +716,13 @@ describe('disclaimer-comment', () => {
     assertClean('disclaimer-comment', 'a.js', '// -1 means this is a placeholder row');
     assertFlags('disclaimer-comment', 'a.js', '// This is a placeholder');
     assertFlags('disclaimer-comment', 'a.js', '// Note: this is a mock implementation');
+    assertFlags('disclaimer-comment', 'a.js', '// TODO(bob): this is a placeholder');
+    assertFlags('disclaimer-comment', 'a.js', '// FIXME - this is a placeholder');
+    assertFlags('disclaimer-comment', 'a.js', '// For now, this is a mock');
+    assertFlags('disclaimer-comment', 'a.js', '// TODO [bob]: for now this is a mock');
+    assertFlags('disclaimer-comment', 'a.js', '// @todo this is a mock');
+    assertFlags('disclaimer-comment', 'a.js', '// - (this is a placeholder)');
+    assertClean('disclaimer-comment', 'a.js', '// todo list: null means this is a mock tag');
     assertClean('disclaimer-comment', 'a.test.js', '// Note: this is a mock implementation');
   });
   test('recognizes disclaimers after documentation markers', () => {

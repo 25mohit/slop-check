@@ -239,7 +239,9 @@ const DISCLAIMERS = [
 // A test file labels its fake with these words, which is why the rule skips them there.
 // In the middle of a sentence they can describe real behavior, e.g. "if this is a mock location".
 // Rust and Doxygen documentation comments can retain the ! from //! or /*!.
-const TEST_DISCLAIMERS = [/^(?:!\s*)?(?:[a-z]+:\s*)?this is a (?:mock|placeholder)\b/i];
+// "TODO(bob):", "@todo", "For now," and the like may come first.
+const NOTE_START = String.raw`(?:(?:@?[a-z]+(?: ?[([][^)\]]*[)\]])?:|@[a-z]+|(?:todo|fixme|hack|note|for now|currently)\b)[\s,:*)\]-]*)`;
+const TEST_DISCLAIMERS = [new RegExp(String.raw`^[\s!*([-]*${NOTE_START}{0,3}this is a (?:mock|placeholder)\b`, 'i')];
 
 const PLACEHOLDER_VALUES = [
   /your[-_ ]?(?:api[-_ ]?key|secret|token|password)[-_ ]?here/i,
