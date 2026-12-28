@@ -386,7 +386,7 @@ export function formatJson(result, options = {}) {
     baselined: result.baselined,
     unusedIgnores: result.unusedIgnores,
     addedLines: result.addedLines,
-    findings: result.findings,
+    findings: result.findings.map((finding) => ({ ...finding, severity: severityOf(finding) })),
     stats: options.stats ? summarize(result.findings) : undefined,
   };
   return `${JSON.stringify(output, null, 2)}\n`;
