@@ -22,6 +22,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   paths outside the repository, and loops exit 2
   ([#440](https://github.com/tisankanj/slop-check/pull/440), [@monchorox](https://github.com/monchorox)).
 
+### Changed
+
+- `emoji-in-code` knows more log calls: Rust `trace!`, `debug!`, `info!`, `warn!` and `error!`, Go
+  `slog.Debug`, `Info`, `Warn` and `Error` (also with `Context`), Java `System.out.printf`, PHP `error_log`
+  and Ruby `logger.*` without parentheses
+  ([#505](https://github.com/tisankanj/slop-check/pull/505), [@handcraftedbygod](https://github.com/handcraftedbygod)).
+
 ### Fixed
 
 - `type-escape` no longer flags the word `any` in prose such as `any other day` in JSX text, or object
