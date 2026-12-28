@@ -1,6 +1,8 @@
 // Every rule slop-check knows. Each rule looks at one added line (or one line of a
 // commit message) and answers yes or no. Weights: high 5, medium 3, low 1.
 
+import { findStop, newLineMemory, skipJsxExpression } from './comments.js';
+
 export const EM_DASH = String.fromCharCode(0x2014);
 
 const HIGH = 5;
@@ -493,71 +495,14 @@ function withoutStrings(text) {
 const JSX_EXTENSIONS = ['jsx', 'tsx'];
 const JSX_TAG_START = /[A-Za-z/>]/;
 const JSX_NOT_A_TAG_CLOSER = new Set(['=', '-', '!', '<', '>']);
-const JSX_NOT_IN_A_TAG_BODY = new Set(['&', '|', '?', ';', '%']);
-
-// Finds the closing `}` of a `{...}` JSX expression, skipping strings, comments, and regexes.
-function skipJsxBraces(text, open) {
-  let depth = 0;
-  let quote = null;
-  for (let i = open; i < text.length; i += 1) {
-    const char = text[i];
-    if (quote) {
-      if (char === '\\') {
-        i += 1;
-      } else if (char === quote) {
-        quote = null;
-      }
-      continue;
-    }
-    if (char === '/' && text[i + 1] === '*') {
-      const end = text.indexOf('*/', i + 2);
-      if (end === -1) {
-        return text.length;
-      }
-      i = end + 1;
-      continue;
-    }
-    if (char === '/' && text[i + 1] === '/') {
-      return text.length;
-    }
-    if (char === '/' && /[=(,:[!?;{]/.test(text.slice(0, i).trimEnd().slice(-1))) {
-      let inClass = false;
-      let end = -1;
-      for (let j = i + 1; j < text.length; j += 1) {
-        if (text[j] === '\\') {
-          j += 1;
-        } else if (text[j] === '[') {
-          inClass = true;
-        } else if (text[j] === ']') {
-          inClass = false;
-        } else if (text[j] === '/' && !inClass) {
-          end = j;
-          break;
-        }
-      }
-      if (end !== -1) {
-        i = end;
-        continue;
-      }
-    }
-    if (char === '"' || char === "'" || char === '`') {
-      quote = char;
-    } else if (char === '{') {
-      depth += 1;
-    } else if (char === '}') {
-      depth -= 1;
-      if (depth === 0) {
-        return i + 1;
-      }
-    }
-  }
-  return text.length;
-}
+// The `>` that closes a tag, and the operators that no tag holds outside braces and quotes.
+const JSX_TAG_STOPS = new Set(['>', '&', '|', '?', ';', '%']);
 
 // Reads a JSX opening or closing tag at `open`; returns null for comparisons, type arguments,
 // and other `<` operators.
-function readJsxTag(text, open) {
-  if (text[open] !== '<') {
+function readJsxTag(line, open) {
+  const { text } = line;
+  if (text[open] !== '<' || open > line.lastTagEnd) {
     return null;
   }
   const next = text[open + 1] ?? '';
@@ -567,36 +512,11 @@ function readJsxTag(text, open) {
   if (next !== '/' && open > 0 && /[\w$]/.test(text[open - 1])) {
     return null;
   }
-  let quote = null;
-  for (let i = open + 1; i < text.length; i += 1) {
-    const char = text[i];
-    if (quote) {
-      if (char === '\\') {
-        i += 1;
-      } else if (char === quote) {
-        quote = null;
-      }
-      continue;
-    }
-    if (char === '"' || char === "'" || char === '`') {
-      quote = char;
-      continue;
-    }
-    if (char === '{') {
-      i = skipJsxBraces(text, i) - 1;
-      continue;
-    }
-    if (char === '>') {
-      if (JSX_NOT_A_TAG_CLOSER.has(text[i - 1])) {
-        return null;
-      }
-      return { end: i, closing: next === '/', selfClosing: text[i - 1] === '/' };
-    }
-    if (JSX_NOT_IN_A_TAG_BODY.has(char)) {
-      return null;
-    }
+  const stop = findStop(line, open, JSX_TAG_STOPS, line.tagStops);
+  if (text[stop] !== '>' || JSX_NOT_A_TAG_CLOSER.has(text[stop - 1])) {
+    return null;
   }
-  return null;
+  return { end: stop, closing: next === '/', selfClosing: text[stop - 1] === '/' };
 }
 
 // JSX text renders to the user rather than executing, so a placeholder shown as text is
@@ -608,10 +528,11 @@ export function withoutJsxTextLines(codes, extension) {
   }
   let open = 0;
   return codes.map((code) => {
+    const line = newLineMemory(code);
     let out = '';
     let i = 0;
     while (i < code.length) {
-      const tag = readJsxTag(code, i);
+      const tag = readJsxTag(line, i);
       if (tag) {
         out += code.slice(i, tag.end + 1);
         i = tag.end + 1;
@@ -624,7 +545,7 @@ export function withoutJsxTextLines(codes, extension) {
       }
       if (open > 0) {
         if (code[i] === '{') {
-          const end = skipJsxBraces(code, i);
+          const end = skipJsxExpression(line, i);
           out += code.slice(i, end);
           i = end;
           continue;
