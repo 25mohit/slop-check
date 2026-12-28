@@ -1690,4 +1690,12 @@ test('--rule rejects unknown rule ids and --update-baseline with exit 2 (#381)',
   const conflict = run(dir, ['--all', '--rule', 'empty-catch', '--update-baseline', 'base.json']);
   assert.equal(conflict.code, 2);
   assert.match(conflict.stderr, /--rule cannot be used with --update-baseline/);
+
+  for (const args of [['--list-rules'], ['--explain', 'buzzword'], ['--init']]) {
+    const { code, stdout, stderr } = run(dir, [...args, '--rule', 'empty-catch']);
+    assert.equal(code, 2, args[0]);
+    assert.equal(stdout, '');
+    assert.match(stderr, /--rule only works with a check/);
+  }
+  assert.equal(run(dir, ['--all', '--report-unused-ignores', '--rule', 'empty-catch']).code, 2);
 });

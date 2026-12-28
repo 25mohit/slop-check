@@ -353,7 +353,11 @@ function main() {
     process.stdout.write(`${readVersion()}\n`);
     return 0;
   }
-  if (flags.output !== undefined && (flags.init || flags['list-rules'] || flags.explain !== undefined)) {
+  const runsNoCheck = flags.init || flags['list-rules'] || flags.explain !== undefined;
+  if (flags.rule && runsNoCheck) {
+    throw new SlopCheckError('--rule only works with a check, not with --init, --list-rules or --explain');
+  }
+  if (flags.output !== undefined && runsNoCheck) {
     throw new SlopCheckError('--output only works with a check, not with --init, --list-rules or --explain');
   }
   // The report is written last, so it would replace the baseline this run reads or saves.
@@ -400,11 +404,14 @@ function main() {
     throw new SlopCheckError('use only one of --staged, --all or --commit-msg');
   }
   // A diff shows only some of the lines, so a marker that hides nothing in it may still be needed.
+  if (flags.rule && flags['report-unused-ignores']) {
+    throw new SlopCheckError('--rule cannot be used with --report-unused-ignores, which needs every rule');
+  }
   if (flags['report-unused-ignores'] && !flags.all) {
     throw new SlopCheckError('--report-unused-ignores only works with --all');
   }
   if (flags.rule && flags['update-baseline'] !== undefined) {
-  throw new SlopCheckError('--rule cannot be used with --update-baseline');
+    throw new SlopCheckError('--rule cannot be used with --update-baseline');
   }
   let commitMsgFile = null;
   if (flags['commit-msg']) {

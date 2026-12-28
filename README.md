@@ -621,7 +621,12 @@ folders. `*` and `**` work as in `ignore` (`--path 'packages/*/src'`). That give
 monorepo its own score and its own `--max-score`. When the paths select no file to check, for example a
 package the branch did not touch, slop-check says so on stderr and exits `0`.
 
-`--rule <id>` runs only that rule across branch, `--staged`, `--stdin`, `--all` and `--commit-msg` modes. Repeat it to run more than one rule. The selected rules run even when they are off by default (such as `em-dash`) or turned off in `.slopcheckrc.json`, and `overrides` do not turn them off either. The score counts only the rules that ran. An unknown rule id or `--rule` combined with `--update-baseline` exits `2`.
+`--rule <id>` runs only that rule in branch, `--staged`, `--stdin`, `--all` and `--commit-msg` mode. Repeat it to
+run more than one. The rule runs even when it is off by default (such as `em-dash`) or turned off in
+`.slopcheckrc.json`, and `overrides` do not change that. The score counts only the rules that ran. An unknown
+rule id exits `2`, and so does `--rule` with `--update-baseline`, `--report-unused-ignores`, `--list-rules`,
+`--explain` or `--init`.
+Newer than v1.9.0.
 
 `--quiet` prints nothing when a run has no findings, for example in a Git hook. Findings print as usual, and
 warnings and errors stay on stderr. It cannot be combined with `--json`, `--badge` or `--format`.
