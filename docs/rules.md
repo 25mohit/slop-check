@@ -370,6 +370,9 @@ we compare` describes the value.
 Why: the next reader needs to know what the code does, not what it used to do.
 That history belongs in the commit message.
 
+The rule recognizes edit phrases such as `// Added error handling`, while leaving
+descriptions such as `// Fixed width string` and `// Modified UTF-8 encoding` alone.
+
 ```js
 // Bad
 // Updated to use the new cache API
