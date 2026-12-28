@@ -883,8 +883,9 @@ Thank you to everyone who has made slop-check better:
 [ff66ccff](https://github.com/ff66ccff),
 [Amaan Shaikh](https://github.com/Amaann190),
 [toraigon91412250-png](https://github.com/toraigon91412250-png),
-[Akinwumi Michael](https://github.com/9jaDevo) and
-[alarape64](https://github.com/alarape64).
+[Akinwumi Michael](https://github.com/9jaDevo),
+[alarape64](https://github.com/alarape64) and
+[SpringYearn](https://github.com/SpringYearn).
 
 Want your name here? Pick up a [good first issue](https://github.com/tisankanj/slop-check/labels/good%20first%20issue).
 If you have already contributed, starring the repo also helps other developers find it.
