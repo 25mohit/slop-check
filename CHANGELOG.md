@@ -7,6 +7,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `--json` includes the severity of each file and commit finding alongside its weight
+  ([#478](https://github.com/tisankanj/slop-check/pull/478), [@senarais](https://github.com/senarais)).
 - `--output <file>` saves the selected report and keeps the text findings in the job log
   ([#444](https://github.com/tisankanj/slop-check/pull/444), [@stefanraito](https://github.com/stefanraito)).
 - `--stats` groups findings by rule and lists the ten files with the most points.
