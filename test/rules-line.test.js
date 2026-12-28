@@ -643,6 +643,17 @@ describe('change-history-comment', () => {
 });
 
 describe('narration-comment', () => {
+  test('reads every comment on a line that holds more than one (#494)', () => {
+    assertFlags('narration-comment', 'a.js', '/* a */ f(); // Let me 3');
+    assertFlags('narration-comment', 'a.js', '/* a */ // Let me 1');
+    assertFlags('narration-comment', 'a.js', 'f(); /* a */ g(); /* Let me 2 */');
+    assertFlags('narration-comment', 'a.js', '/* a */ /* Let me 4 */');
+    assertFlags('narration-comment', 'a.js', '/* a */ /* Let me 5 */ const s = `');
+    assertFlags('change-history-comment', 'a.js', ' * Added error handling for src/**/*.js and lib/**/*.ts');
+    assertFlags('narration-comment', 'a.css', 'a { color: red } /* x */ b { } /* Let me 5 */');
+    assertClean('narration-comment', 'a.js', 'const s = "/* Let me */";');
+  });
+
   test('flags the AI talking', () => {
     assertFlags('narration-comment', 'a.js', '// Let me check');
     assertFlags('narration-comment', 'cart.jsx', 'const A = <p>" <_Child>child</_Child> "</p>; // Let me check');

@@ -1,6 +1,6 @@
 // Runs the enabled rules over one file's added lines.
 
-import { BLOCK_LINE_STAR, PHP_EXTENSIONS, consumeHeredocLine, findHtmlCommentEnd, getBlockCommentSyntax, getComment, readBlockLine, readTestCode, scanSlashBlock, trackAfterBlock, tracksMultilineStrings } from './comments.js';
+import { BLOCK_LINE_STAR, PHP_EXTENSIONS, consumeHeredocLine, findHtmlCommentEnd, getBlockCommentSyntax, getComment, readBlockLine, readSlashComments, readTestCode, scanSlashBlock, trackAfterBlock, tracksMultilineStrings } from './comments.js';
 import { getLanguage, getRuleExtension, isExampleFile, isFixtureFile, isTestFile } from './languages.js';
 import { RULES, isMarkdownFile, withoutJsxTextLines } from './rules.js';
 
@@ -506,6 +506,7 @@ function readComments(lines, style, extension = '') {
     const starIsCode = starStyle && afterCode && trimmed.startsWith('*') && !trimmed.startsWith('*/');
     const info = {};
     const text = starIsCode ? line.text.replace(LEADING_STAR, '$1 ') : line.text;
+    const openQuote = stringState?.quote ?? null;
     const comment = style === 'text' ? null : getComment(text, style, extension, stringState, info);
     if (blockDepth) inDocBlock = info.isDocComment;
     // Some languages have no multiline string state to track a block that starts after code.
@@ -530,7 +531,13 @@ function readComments(lines, style, extension = '') {
     const startsWithMarker = !inString && (markers.some((marker) => trimmed.startsWith(marker))
       || (PHP_EXTENSIONS.has(extension) && /^#(?!\[)/.test(trimmed))
       || (starStyle && !starIsCode && BLOCK_LINE_STAR.test(trimmed)));
-    result.push({ comment, isCommentLine: comment !== null && startsWithMarker, isDoc: false, isDocComment: info.isDocComment, startsInString: inString });
+    // Every comment on the line, so a second `/* */` or a trailing `//` after one is read too.
+    const comments = starStyle && comment !== null ? readSlashComments(line.text, style, extension, openQuote) : undefined;
+    // In a `*` line with globs such as `src/**/*.js`, the text around them is the real comment.
+    if (comments?.length > 1 && !comments.includes(comment)) {
+      comments.unshift(comment);
+    }
+    result.push({ comment, comments, isCommentLine: comment !== null && startsWithMarker, isDoc: false, isDocComment: info.isDocComment, startsInString: inString });
   }
   return result;
 }
