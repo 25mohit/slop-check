@@ -20,7 +20,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
-- `--all` checks each tracked path once during merge conflicts, including when recording a baseline.
+- `--all` checks each tracked path once during merge conflicts, including when recording a baseline
+  ([#464](https://github.com/tisankanj/slop-check/pull/464), [@9jaDevo](https://github.com/9jaDevo)).
 
 ## [1.9.0] - 2026-12-27
 
